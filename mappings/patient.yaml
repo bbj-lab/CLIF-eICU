@@ -1,0 +1,35 @@
+# CLIF patient <- eICU v2.0 patient table (one row per ICU unit stay; uniquepid = CLIF patient_id).
+# See DECISIONS.md (P-1 ... P-5).
+# A patient's value is taken from their unit stays in order (discharge year, unit visit number,
+# unit stay id), preferring an informative value (listed under *_informative) when one exists.
+
+sex_category:                       # patient.gender
+  map:
+    Male: Male
+    Female: Female
+    Unknown: Unknown
+    Other: Unknown                  # CLIF 2.1 sex_category has no "Other" (8 unit stays)
+  default: Unknown
+  missing: Unknown
+sex_informative: [Male, Female]
+
+# eICU records one combined race/ethnicity value in patient.ethnicity.
+race_category:
+  map:
+    Caucasian: White
+    African American: Black or African American
+    Asian: Asian
+    Native American: American Indian or Alaska Native
+    Hispanic: Unknown               # ethnicity recorded instead of race
+    Other/Unknown: Unknown
+  default: Unknown
+  missing: Unknown
+ethnicity_category:
+  map:
+    Hispanic: Hispanic
+  default: Unknown                  # P-3: a race value is not taken to imply Non-Hispanic
+  missing: Unknown
+race_informative: [Caucasian, African American, Asian, Native American, Hispanic]
+
+language_category: "Unknown or NA"  # language is not recorded in eICU
+death_status: Expired               # hospitaldischargestatus value that sets death_dttm (in-hospital deaths only)

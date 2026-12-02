@@ -1,0 +1,28 @@
+eicu_version: "2.0"
+clif_version: "2.1"
+
+# Paths are resolved relative to this file; "~" is expanded.
+raw_path: "./data/raw"          # eICU v2.0 *.csv.gz files (e.g. a symlink to the PhysioNet download)
+staged_path: "./data/parquet"   # Parquet copies written by `main.py prepare`
+output_path: "./output"         # CLIF tables, summaries and validation reports
+mappings_path: "./mappings"
+
+# CLIF tables to build (1 = build, 0 = skip). Order is build order.
+clif_tables:
+  patient: 1
+  hospitalization: 1
+  adt: 1
+  vitals: 1
+  labs: 1
+  code_status: 1
+
+# eICU stores times as minutes relative to each ICU unit admission, plus the
+# clock time of hospital admission and the hospital discharge year. Each
+# hospitalization is anchored at <anchor month/day> of its discharge year at the
+# recorded hospital admission clock time, interpreted in `local_timezone` and
+# stored in UTC as CLIF requires. Decode with the same zone to recover the
+# original eICU clock times.
+timestamps:
+  anchor_month: 1
+  anchor_day: 1
+  local_timezone: "Etc/GMT+6"   # fixed UTC-6 (US Central standard time, no DST)

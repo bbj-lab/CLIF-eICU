@@ -1,0 +1,57 @@
+# CLIF vitals <- eICU v2.0. See DECISIONS.md (V-1 ... V-6).
+#
+# Charted vitals come from nurseCharting: nurse-documented or nurse-validated interfaced values,
+# the equivalent of the flowsheet vitals other CLIF sites use, and the source MIT-LCP's own
+# pivoted_vital concept uses (V-1). Values are kept as charted; no range filtering (V-5).
+
+nurse_charting:
+  # (nursingchartcelltypevallabel, nursingchartcelltypevalname) -> CLIF vital_category.
+  # vital_name = the val name, or the label when the val name is just "Value".
+  items:
+    - {label: Heart Rate, name: Heart Rate, vital_category: heart_rate}
+    - {label: Pulse, name: Value, vital_category: heart_rate}
+    - {label: Respiratory Rate, name: Respiratory Rate, vital_category: respiratory_rate}
+    - {label: O2 Saturation, name: O2 Saturation, vital_category: spo2}
+    - {label: Non-Invasive BP, name: Non-Invasive BP Systolic, vital_category: sbp, meas_site_name: cuff}
+    - {label: Non-Invasive BP, name: Non-Invasive BP Diastolic, vital_category: dbp, meas_site_name: cuff}
+    - {label: Non-Invasive BP, name: Non-Invasive BP Mean, vital_category: map, meas_site_name: cuff}
+    - {label: Invasive BP, name: Invasive BP Systolic, vital_category: sbp, meas_site_name: arterial}
+    - {label: Invasive BP, name: Invasive BP Diastolic, vital_category: dbp, meas_site_name: arterial}
+    - {label: Invasive BP, name: Invasive BP Mean, vital_category: map, meas_site_name: arterial}
+    - {label: Arterial Line MAP (mmHg), name: Value, vital_category: map, meas_site_name: arterial}
+    - {label: MAP (mmHg), name: Value, vital_category: map}
+    # Celsius-field values between 90 and 110 are Fahrenheit readings (98.6 "C" is impossible) and
+    # are converted; 23,942 values (V-3).
+    - {label: Temperature, name: Temperature (C), vital_category: temp_c, fahrenheit_between: [90, 110]}
+  # Fahrenheit duplicates the Celsius value at 99.99% of timestamps; it is used (converted to C)
+  # only where no Celsius value was charted at the same time (V-3).
+  temperature_fahrenheit: {label: Temperature, name: Temperature (F)}
+  # Becomes meas_site_name of the temperature charted at the same time, as recorded (V-4).
+  temperature_location: {label: Temperature, name: Temperature Location}
+
+# Height and weight recorded on the patient table, per ICU unit stay. Values <= 0 mean
+# "not recorded" and are dropped (V-6).
+patient_measures:
+  - {column: admissionheight, vital_category: height_cm, time: unit_admission}
+  - {column: admissionweight, vital_category: weight_kg, time: unit_admission}
+  - {column: dischargeweight, vital_category: weight_kg, time: unit_discharge}
+
+# Unvalidated 5-minute bedside-monitor medians. Off by default (V-1); set enabled: true to add
+# them, distinguishable by vital_name "<table>: <column>".
+monitor:
+  vitalPeriodic:
+    enabled: false
+    columns:
+      heartrate: {vital_category: heart_rate}
+      sao2: {vital_category: spo2}          # pulse oximetry, despite the column name
+      respiration: {vital_category: respiratory_rate}
+      temperature: {vital_category: temp_c}
+      systemicsystolic: {vital_category: sbp, meas_site_name: arterial}
+      systemicdiastolic: {vital_category: dbp, meas_site_name: arterial}
+      systemicmean: {vital_category: map, meas_site_name: arterial}
+  vitalAperiodic:
+    enabled: false
+    columns:
+      noninvasivesystolic: {vital_category: sbp, meas_site_name: cuff}
+      noninvasivediastolic: {vital_category: dbp, meas_site_name: cuff}
+      noninvasivemean: {vital_category: map, meas_site_name: cuff}

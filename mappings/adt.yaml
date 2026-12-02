@@ -1,0 +1,22 @@
+# CLIF adt <- eICU v2.0 patient + hospital tables, one row per ICU unit stay.
+# eICU contains only ICU stays: time on wards, in the ED or in the OR is not recorded. See DECISIONS.md (A-1 ... A-3).
+
+location_category: icu
+
+location_type:                      # patient.unittype; mapping taken from the earlier eICU-CLIF project
+  map:
+    Med-Surg ICU: general_icu
+    MICU: medical_icu
+    Cardiac ICU: cardiac_icu
+    SICU: surgical_icu
+    CCU-CTICU: mixed_cardiothoracic_icu
+    Neuro ICU: neuro_icu
+    CSICU: cardiothoracic_surgical_icu
+    CTICU: cardiothoracic_surgical_icu
+
+hospital_type:                      # hospital.teachingstatus
+  map:
+    t: academic
+    f: community
+    "true": academic
+    "false": community

@@ -1,0 +1,135 @@
+# CLIF labs <- eICU v2.0 lab table. See DECISIONS.md (L-1 ... L-12).
+#
+# Values: the number in labresulttext (the value as reported) is converted from its reported unit
+# (labmeasurenameinterface, compared lower-case with spaces collapsed) to the CLIF 2.1 reference unit.
+# `units` maps each accepted reported unit to its conversion factor; reported units that are not
+# listed are excluded (L-3). "*" accepts every reported unit with one factor; it is used only where
+# all reported spellings are equivalent (WBC, platelets). eICU's own converted labresult is not used,
+# because its conversions are inconsistent (L-3).
+#
+# A labname may appear more than once with disjoint units, e.g. differentials reported as % or as
+# absolute counts (L-5). `below`/`below_factor` re-scale implausibly small values (L-4).
+#
+# Not mapped (no CLIF 2.1 category): Hct, RBC and indices, RDW, MPV, bands, anion gap, base excess
+# and deficit, methemoglobin, carboxyhemoglobin, CPK, BNP, lipids, lipase, amylase, thyroid tests,
+# drug levels, urine/CSF/body-fluid tests, and the ventilator settings charted with blood gases (L-11).
+
+specimen_category: blood/plasma/serum   # every mapped test is a blood test
+
+# CLIF 2.1.1 mCIDE lab_category -> lab_order_category (fixed by the vocabulary, L-7).
+order_category:
+  albumin: lft
+  alkaline_phosphatase: lft
+  alt: lft
+  ast: lft
+  basophils_absolute: cbc
+  basophils_percent: cbc
+  bicarbonate: bmp
+  bilirubin_conjugated: lft
+  bilirubin_total: lft
+  bun: bmp
+  calcium_ionized: misc
+  calcium_total: bmp
+  chloride: bmp
+  creatinine: bmp
+  crp: misc
+  eosinophils_absolute: cbc
+  eosinophils_percent: cbc
+  esr: misc
+  ferritin: misc
+  glucose_fingerstick: misc
+  glucose_serum: bmp
+  hemoglobin: cbc
+  inr: coags
+  lactate: misc
+  ldh: misc
+  lymphocytes_absolute: misc
+  lymphocytes_percent: cbc
+  magnesium: misc
+  monocytes_absolute: cbc
+  monocytes_percent: cbc
+  neutrophils_absolute: cbc
+  neutrophils_percent: cbc
+  pco2_arterial: blood_gas
+  ph_arterial: blood_gas
+  phosphate: misc
+  platelet_count: cbc
+  po2_arterial: blood_gas
+  potassium: bmp
+  pt: coags
+  ptt: coags
+  so2_arterial: blood_gas
+  sodium: bmp
+  total_protein: lft
+  troponin_i: misc
+  troponin_t: misc
+  wbc: cbc
+
+labs:
+  # --- chemistry ---
+  - {labname: sodium, lab_category: sodium, units: {mmol/l: 1, meq/l: 1, mmoll: 1}}
+  - {labname: potassium, lab_category: potassium, units: {mmol/l: 1, meq/l: 1, meq/ml: 1, mmoll: 1}}
+  - {labname: chloride, lab_category: chloride, units: {mmol/l: 1, meq/l: 1, mmoll: 1}}
+  # blank-unit bicarbonate rows (107, median 40) are not plausible bicarbonate values
+  - {labname: bicarbonate, lab_category: bicarbonate, units: {mmol/l: 1, meq/l: 1, mmole/l: 1, meq/ml: 1, mmoll: 1}}
+  # CLIF bicarbonate covers total CO2 and blood-gas HCO3 (L-6). Total CO2 reported in mm(hg)
+  # (3,806 rows, median 40) are pCO2 values and are excluded.
+  - {labname: Total CO2, lab_category: bicarbonate, units: {mmol/l: 1, meq/l: 1, "": 1, mm/l: 1}}
+  - {labname: HCO3, lab_category: bicarbonate, units: {mmol/l: 1, meq/l: 1, mm/l: 1}}
+  - {labname: BUN, lab_category: bun, units: {mg/dl: 1, "": 1}}
+  - {labname: creatinine, lab_category: creatinine, units: {mg/dl: 1}}
+  - {labname: glucose, lab_category: glucose_serum, units: {mg/dl: 1}}
+  - {labname: bedside glucose, lab_category: glucose_fingerstick, units: {mg/dl: 1, "": 1}}
+  # total calcium reported in mmol/l (115, median 1.13) or blank (186) looks like ionized calcium
+  - {labname: calcium, lab_category: calcium_total, units: {mg/dl: 1}}
+  # ionized calcium: mmol/L x 4.008 and mEq/L x 2.004 give mg/dL; values reported "mg/dL" but
+  # below 2.5 (impossible in mg/dL) are mmol/L values and are converted too (L-4).
+  - {labname: ionized calcium, lab_category: calcium_ionized, units: {mmol/l: 4.008, meq/l: 2.004}}
+  - {labname: ionized calcium, lab_category: calcium_ionized, units: {mg/dl: 1}, below: 2.5, below_factor: 4.008}
+  # magnesium: 1 mEq/L = 1.215 mg/dL (13,418 rows reported in mEq/L, L-4)
+  - {labname: magnesium, lab_category: magnesium, units: {mg/dl: 1, meq/l: 1.215}}
+  - {labname: phosphate, lab_category: phosphate, units: {mg/dl: 1}}
+  - {labname: lactate, lab_category: lactate, units: {mmol/l: 1, meq/l: 1, mmole/l: 1, mmoll: 1, "": 1}}
+  # --- liver and protein ---
+  - {labname: albumin, lab_category: albumin, units: {g/dl: 1, gm/dl: 1}}
+  - {labname: total protein, lab_category: total_protein, units: {g/dl: 1, gm/dl: 1}}
+  - {labname: total bilirubin, lab_category: bilirubin_total, units: {mg/dl: 1}}
+  - {labname: direct bilirubin, lab_category: bilirubin_conjugated, units: {mg/dl: 1}}
+  - {labname: ALT (SGPT), lab_category: alt, units: {u/l: 1, iu/l: 1, units/l: 1, unit/l: 1}}
+  - {labname: AST (SGOT), lab_category: ast, units: {u/l: 1, iu/l: 1, units/l: 1, unit/l: 1}}
+  - {labname: alkaline phos., lab_category: alkaline_phosphatase, units: {u/l: 1, iu/l: 1, units/l: 1, unit/l: 1}}
+  - {labname: LDH, lab_category: ldh, units: {u/l: 1, iu/l: 1, units/l: 1, unit/l: 1}}
+  # --- haematology ---
+  - {labname: Hgb, lab_category: hemoglobin, units: {g/dl: 1, gm/dl: 1}}
+  - {labname: WBC x 1000, lab_category: wbc, units: {"*": 1}}               # 45 spellings of 10^3/uL
+  - {labname: platelets x 1000, lab_category: platelet_count, units: {"*": 1}}
+  # differentials: % -> *_percent; counts (1000/uL, TH/uL) -> *_absolute in 10^3/uL; blank or
+  # "10"/"x 10"/"ug/l" units are ambiguous and excluded (L-5)
+  - {labname: "-polys", lab_category: neutrophils_percent, units: {"%": 1}}
+  - {labname: "-polys", lab_category: neutrophils_absolute, units: {th/ul: 1}}
+  - {labname: "-lymphs", lab_category: lymphocytes_percent, units: {"%": 1, "% wbc": 1}}
+  - {labname: "-lymphs", lab_category: lymphocytes_absolute, units: {1000/ul: 1, th/ul: 1, thou/mm3: 1}}
+  - {labname: "-monos", lab_category: monocytes_percent, units: {"%": 1, "% wbc": 1}}
+  - {labname: "-monos", lab_category: monocytes_absolute, units: {1000/ul: 1, th/ul: 1, thou/mm3: 1}}
+  - {labname: "-eos", lab_category: eosinophils_percent, units: {"%": 1, "% wbc": 1}}
+  - {labname: "-eos", lab_category: eosinophils_absolute, units: {1000/ul: 1, th/ul: 1, thou/mm3: 1}}
+  - {labname: "-basos", lab_category: basophils_percent, units: {"%": 1, "% wbc": 1}}
+  - {labname: "-basos", lab_category: basophils_absolute, units: {1000/ul: 1, th/ul: 1}}
+  - {labname: ESR, lab_category: esr, units: {mm/hr: 1, mm/h: 1, mm/hr.: 1, mm/hour: 1}}
+  - {labname: Ferritin, lab_category: ferritin, units: {ng/ml: 1}}
+  # --- coagulation ---
+  - {labname: PT, lab_category: pt, units: {sec: 1, seconds: 1, second(s): 1, secs: 1, "": 1}}
+  - {labname: PT - INR, lab_category: inr, units: {"": 1, ratio: 1, units: 1}}
+  - {labname: PTT, lab_category: ptt, units: {sec: 1, seconds: 1, second(s): 1, secs: 1, "": 1}}
+  # --- blood gas (eICU lab type 7; arterial, L-8) ---
+  - {labname: pH, lab_category: ph_arterial, units: {"": 1, units: 1, unit(s): 1, ph units: 1, unit: 1, "[ph]": 1}}
+  # blank-unit paO2 rows (3,281, median 323 mmHg) are not a plausible PaO2 distribution
+  - {labname: paO2, lab_category: po2_arterial, units: {mmhg: 1, mm hg: 1, mm/hg: 1, mm(hg): 1, "mm[hg]": 1}}
+  - {labname: paCO2, lab_category: pco2_arterial, units: {mmhg: 1, mm hg: 1, mm/hg: 1, mm(hg): 1, "mm[hg]": 1, "": 1}}
+  - {labname: O2 Sat (%), lab_category: so2_arterial, units: {"%": 1, "": 1, "% sat.": 1}}
+  # --- cardiac: ng/mL -> ng/L ---
+  - {labname: troponin - I, lab_category: troponin_i, units: {ng/ml: 1000}}
+  - {labname: troponin - T, lab_category: troponin_t, units: {ng/ml: 1000}}
+  # --- inflammation: CRP reported in mg/dL x 10 -> mg/L (L-4) ---
+  - {labname: CRP, lab_category: crp, units: {mg/dl: 10, mg/l: 1}}
+  - {labname: CRP-hs, lab_category: crp, units: {mg/l: 1, mg/dl: 10}}

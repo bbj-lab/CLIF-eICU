@@ -1,0 +1,41 @@
+# CLIF hospitalization <- eICU v2.0 patient table, one row per patienthealthsystemstayid. See DECISIONS.md (H-1 ... H-5).
+# (hospital stay). Hospital-level fields are identical across a stay's unit stays; age and
+# admission source come from the first unit stay (lowest unitvisitnumber).
+
+age_over_89: 90                     # H-2: patient.age "> 89" (7,081 unit stays) becomes 90
+
+admission_type_category:            # patient.hospitaladmitsource
+  map:
+    Emergency Department: ed
+    Chest Pain Center: ed
+    Direct Admit: direct
+    Other Hospital: osh
+    # H-3: surgical and in-hospital sources do not say how the hospital admission began.
+    Operating Room: other
+    Recovery Room: other
+    PACU: other
+    Floor: other
+    Acute Care/Floor: other
+    Step-Down Unit (SDU): other
+    ICU to SDU: other
+    ICU: other
+    Other ICU: other
+    Observation: other
+    Other: other
+  default: other
+  missing: other                       # 25% of hospital stays have no admit source
+# apachePredVar.electivesurgery = 1 on the first unit stay makes the admission "elective".
+elective_surgery_overrides: true
+
+discharge_category:                 # patient.hospitaldischargelocation
+  map:
+    Home: Home
+    Skilled Nursing Facility: Skilled Nursing Facility (SNF)
+    Nursing Home: Skilled Nursing Facility (SNF)   # H-4: CLIF 2.1 has no nursing-home category
+    Rehabilitation: Acute Inpatient Rehab Facility
+    Other Hospital: Acute Care Hospital
+    Death: Expired
+    Other External: Other
+    Other: Other
+  default: Other
+  missing: Missing

@@ -1,0 +1,14 @@
+# Data (credentialed; never commit)
+data/
+output/
+*.parquet
+*.csv.gz
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# OS
+.DS_Store
