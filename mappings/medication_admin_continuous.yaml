@@ -21,7 +21,6 @@
 # rate is a charted rate, mar_action_category verify (MC-8, MC-9). med_route_category = iv (MC-10).
 # One row per (hospitalization_id, admin_dttm, med_category, mar_action_category) (MC-14).
 
-
 # eICU unit (the text in the trailing parentheses of drugname, stripped) -> med_dose_unit in
 # clifpy's spelling. Factor 1: only the spelling changes (MC-6). Names with any other unit (Unknown,
 # ml, Scale A/B) or no parentheses are excluded (MC-6), as are names with an empty "()" (MC-17).
@@ -41,11 +40,9 @@ dose_units:
   "units/hr": units/hr
   "nanograms/kg/min": ng/kg/min
 
-
 # drugrate texts that record a stopped infusion, compared after stripping spaces, ignoring case:
 # med_dose 0, mar_action_category stop (MC-8). Other non-numeric rates (ERROR, free text) are excluded.
 off_rates: ["off", "0ff", "off\\.br\\", "off\\.br\\\\.br\\", "off per protocol"]
-
 
 # CLIF med_category -> med_group (the CLIF 2.1 schema's mapping, MC-16), the med_dose_unit values
 # accepted for it (MC-7), and the exact infusionDrug.drugname strings that map to it (MC-2, MC-3).
@@ -1566,8 +1563,10 @@ medications:
     units: ["ml/hr", "mg/hr"]
     names:
       - "10G Mg in 1000NS (ml/hr)"
-      - "Folic Acid Inj 5 mg Multivitamins-12 Inj 20 ml Thiamine Inj 200 mg Magnesium Sulfate Inj 4 gm in Sodium Chloride 0.9% 1,000 ml ()"
-      - "Folic Acid Inj 5 mg Multivitamins-12 Inj 20 ml Thiamine Inj 200 mg Magnesium Sulfate Inj 4 gm in Sodium Chloride 0.9% 1,000 ml (ml/hr)"
+      - "Folic Acid Inj 5 mg Multivitamins-12 Inj 20 ml Thiamine Inj 200 mg Magnesium Sulfate Inj 4
+        gm in Sodium Chloride 0.9% 1,000 ml ()"
+      - "Folic Acid Inj 5 mg Multivitamins-12 Inj 20 ml Thiamine Inj 200 mg Magnesium Sulfate Inj 4
+        gm in Sodium Chloride 0.9% 1,000 ml (ml/hr)"
       - "mag (mg/hr)"
       - "MAG DRIP (ml/hr)"
       - "Mag Sulfate + Potassium Phosphate"

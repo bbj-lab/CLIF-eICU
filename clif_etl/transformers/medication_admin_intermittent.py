@@ -13,15 +13,40 @@ from clif_etl.timeline import offset_to_dttm
 from clif_etl.transformers.base import BaseTransformer
 
 STAY = "patientunitstayid"
-KEY = ["hospitalization_id", "admin_dttm", "med_category", "mar_action_category"]  # clifpy's composite key
+KEY = [
+    "hospitalization_id",
+    "admin_dttm",
+    "med_category",
+    "mar_action_category",
+]  # clifpy's composite key
 ROUTE_CLASSES = {"no_category", "unknown", "local", "continuous"}  # MI-7 ... MI-9
 UNIT_CLASSES = {"rate", "unparsed"}  # MI-9, MI-10
 NUM = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+"  # 650, 1,000, 0.5, .5
-DOSE = rf"^({NUM})(?: ?- ?({NUM}))? ?(.*)$"  # MI-10: number, the end of a range, unit text
-LABEL_RANK = {"order": 0, "prn_order": 1, "dispensing": 2}  # MI-15: preference within a key
-KEYS = {"labels", "mar_action_category", "mar_action_group", "med_group", "drug_names", "excluded_drug_names", "hicl",
-        "hicl_excluded_hospitals", "hicl_other_tables", "combinations", "continuous", "catheter_clearance", "dispensing",
-        "routes", "dose_units"}
+DOSE = (
+    rf"^({NUM})(?: ?- ?({NUM}))? ?(.*)$"  # MI-10: number, the end of a range, unit text
+)
+LABEL_RANK = {
+    "order": 0,
+    "prn_order": 1,
+    "dispensing": 2,
+}  # MI-15: preference within a key
+KEYS = {
+    "labels",
+    "mar_action_category",
+    "mar_action_group",
+    "med_group",
+    "drug_names",
+    "excluded_drug_names",
+    "hicl",
+    "hicl_excluded_hospitals",
+    "hicl_other_tables",
+    "combinations",
+    "continuous",
+    "catheter_clearance",
+    "dispensing",
+    "routes",
+    "dose_units",
+}
 
 
 def _norm(col: str) -> pl.Expr:
@@ -30,15 +55,25 @@ def _norm(col: str) -> pl.Expr:
 
 
 def _strings(value) -> bool:
-    return isinstance(value, list) and all(isinstance(v, str) for v in value) and len(set(value)) == len(value)
+    return (
+        isinstance(value, list)
+        and all(isinstance(v, str) for v in value)
+        and len(set(value)) == len(value)
+    )
 
 
 def _ints(value) -> bool:
-    return isinstance(value, list) and all(isinstance(v, int) for v in value) and len(set(value)) == len(value)
+    return (
+        isinstance(value, list)
+        and all(isinstance(v, int) for v in value)
+        and len(set(value)) == len(value)
+    )
 
 
 def _permissible(schema: dict, column: str) -> set:
-    return set(next(c for c in schema["columns"] if c["name"] == column)["permissible_values"])
+    return set(
+        next(c for c in schema["columns"] if c["name"] == column)["permissible_values"]
+    )
 
 
 class MedicationAdminIntermittentTransformer(BaseTransformer):
@@ -54,20 +89,33 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
     def _fail(self, where: str, problem: str):
         raise ValueError(f"{self.name}.yaml {where}: {problem}")
 
-    def _check_mapping(self) -> None:  # G-6: every key is read, and the values are consistent
+    def _check_mapping(
+        self,
+    ) -> None:  # G-6: every key is read, and the values are consistent
         m = self.mapping
         self.require_keys(m, KEYS)
         schema = load_schema(self.name)
         self.require_keys(m["labels"], set(LABEL_RANK), "labels")
         if m["mar_action_category"] not in _permissible(schema, "mar_action_category"):
-            self._fail("mar_action_category", f"{m['mar_action_category']!r} is not a CLIF 2.1 value")
+            self._fail(
+                "mar_action_category",
+                f"{m['mar_action_category']!r} is not a CLIF 2.1 value",
+            )
         if m["mar_action_group"] not in _permissible(schema, "mar_action_group"):
-            self._fail("mar_action_group", f"{m['mar_action_group']!r} is not a CLIF 2.1 value")
+            self._fail(
+                "mar_action_group", f"{m['mar_action_group']!r} is not a CLIF 2.1 value"
+            )
         groups = m["med_group"]
         if set(groups) - _permissible(schema, "med_category"):
-            self._fail("med_group", f"categories not in CLIF 2.1: {sorted(set(groups) - _permissible(schema, 'med_category'))}")
+            self._fail(
+                "med_group",
+                f"categories not in CLIF 2.1: {sorted(set(groups) - _permissible(schema, 'med_category'))}",
+            )
         if set(groups.values()) - _permissible(schema, "med_group"):
-            self._fail("med_group", f"groups not in CLIF 2.1: {sorted(set(groups.values()) - _permissible(schema, 'med_group'))}")
+            self._fail(
+                "med_group",
+                f"groups not in CLIF 2.1: {sorted(set(groups.values()) - _permissible(schema, 'med_group'))}",
+            )
 
         def categories_of(section: str, check) -> dict:
             """{value: [categories]} of a {category: [values]} section."""
@@ -85,51 +133,109 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
         codes = categories_of("hicl", _ints)
         other_codes = categories_of("hicl_other_tables", _ints)
         if set(codes) & set(other_codes):
-            self._fail("hicl_other_tables", f"codes also in hicl: {sorted(set(codes) & set(other_codes))}")
+            self._fail(
+                "hicl_other_tables",
+                f"codes also in hicl: {sorted(set(codes) & set(other_codes))}",
+            )
         all_codes = {**codes, **other_codes}
-        if not _strings(m["excluded_drug_names"]) or set(m["excluded_drug_names"]) & set(names):
-            self._fail("excluded_drug_names", "must be distinct texts that are not listed under a category")
+        if not _strings(m["excluded_drug_names"]) or set(
+            m["excluded_drug_names"]
+        ) & set(names):
+            self._fail(
+                "excluded_drug_names",
+                "must be distinct texts that are not listed under a category",
+            )
         excluded = m["hicl_excluded_hospitals"]
         if set(excluded) - set(codes) or not all(_ints(h) for h in excluded.values()):
-            self._fail("hicl_excluded_hospitals", "must map hicl codes to lists of hospital ids")
+            self._fail(
+                "hicl_excluded_hospitals",
+                "must map hicl codes to lists of hospital ids",
+            )
 
         combos = m["combinations"]
-        self.require_keys(combos, {"tablet_units", "strengths", "no_strength_names", "hicl"}, "combinations")
+        self.require_keys(
+            combos,
+            {"tablet_units", "strengths", "no_strength_names", "hicl"},
+            "combinations",
+        )
         combo_names = set(combos["strengths"]) | set(combos["no_strength_names"])
-        if combo_names - set(names) or not _ints(combos["hicl"]) or set(combos["hicl"]) - set(all_codes):
-            self._fail("combinations", "names and codes must be listed under their categories")
+        if (
+            combo_names - set(names)
+            or not _ints(combos["hicl"])
+            or set(combos["hicl"]) - set(all_codes)
+        ):
+            self._fail(
+                "combinations", "names and codes must be listed under their categories"
+            )
         for drugname, strengths in combos["strengths"].items():
             if set(strengths) - set(names[drugname]):
-                self._fail("combinations.strengths", f"{drugname!r}: {sorted(strengths)} not all its categories")
+                self._fail(
+                    "combinations.strengths",
+                    f"{drugname!r}: {sorted(strengths)} not all its categories",
+                )
         multi = {n for n, cats in names.items() if len(cats) > 1} - combo_names
-        multi_codes = {c for c, cats in all_codes.items() if len(cats) > 1} - set(combos["hicl"])
-        if multi or multi_codes:  # MI-11: a product with two components never gets a whole-product dose
-            self._fail("combinations", f"listed under two categories but not a combination: {sorted(multi)}, "
-                                       f"{sorted(multi_codes)}")
+        multi_codes = {c for c, cats in all_codes.items() if len(cats) > 1} - set(
+            combos["hicl"]
+        )
+        if (
+            multi or multi_codes
+        ):  # MI-11: a product with two components never gets a whole-product dose
+            self._fail(
+                "combinations",
+                f"listed under two categories but not a combination: {sorted(multi)}, "
+                f"{sorted(multi_codes)}",
+            )
 
         cont = m["continuous"]
-        self.require_keys(cont, {"frequencies", "drug_names", "hicl", "max_bolus_dose"}, "continuous")
-        if not (_strings(cont["frequencies"]) and _strings(cont["drug_names"]) and _ints(cont["hicl"])) \
-                or set(cont["drug_names"]) - set(names) or set(cont["hicl"]) - set(all_codes):
-            self._fail("continuous", "frequencies, listed drug names and listed codes expected")
+        self.require_keys(
+            cont, {"frequencies", "drug_names", "hicl", "max_bolus_dose"}, "continuous"
+        )
+        if (
+            not (
+                _strings(cont["frequencies"])
+                and _strings(cont["drug_names"])
+                and _ints(cont["hicl"])
+            )
+            or set(cont["drug_names"]) - set(names)
+            or set(cont["hicl"]) - set(all_codes)
+        ):
+            self._fail(
+                "continuous", "frequencies, listed drug names and listed codes expected"
+            )
         for cat, spec in cont["max_bolus_dose"].items():
             self.require_keys(spec, {"unit", "max"}, f"continuous.max_bolus_dose.{cat}")
             if cat not in groups:
                 self._fail("continuous.max_bolus_dose", f"{cat!r} has no med_group")
-        self.require_keys(m["catheter_clearance"], {"med_category", "unit", "max"}, "catheter_clearance")
+        self.require_keys(
+            m["catheter_clearance"],
+            {"med_category", "unit", "max"},
+            "catheter_clearance",
+        )
         if m["catheter_clearance"]["med_category"] not in groups:
             self._fail("catheter_clearance", "med_category has no med_group")
-        self.require_keys(m["dispensing"], {"dosage", "frequency", "routeadmin"}, "dispensing")
+        self.require_keys(
+            m["dispensing"], {"dosage", "frequency", "routeadmin"}, "dispensing"
+        )
         if not all(_strings(v) for v in m["dispensing"].values()):
             self._fail("dispensing", "must be lists of normalised texts")
 
         routes = _permissible(schema, "med_route_category") | ROUTE_CLASSES
         self.require_keys(m["routes"], {"map", "default", "missing"}, "routes")
-        used = {*m["routes"]["map"].values(), m["routes"]["default"], m["routes"]["missing"]}
+        used = {
+            *m["routes"]["map"].values(),
+            m["routes"]["default"],
+            m["routes"]["missing"],
+        }
         if used - routes:
-            self._fail("routes", f"values that are neither a CLIF route nor a class: {sorted(used - routes, key=str)}")
+            self._fail(
+                "routes",
+                f"values that are neither a CLIF route nor a class: {sorted(used - routes, key=str)}",
+            )
         self.require_keys(m["dose_units"], {"map", "default", "missing"}, "dose_units")
-        if m["dose_units"]["default"] not in UNIT_CLASSES or m["dose_units"]["missing"] not in UNIT_CLASSES:
+        if (
+            m["dose_units"]["default"] not in UNIT_CLASSES
+            or m["dose_units"]["missing"] not in UNIT_CLASSES
+        ):
             self._fail("dose_units", "default and missing must be rate or unparsed")
         if set(combos["tablet_units"]) - set(m["dose_units"]["map"].values()):
             self._fail("combinations.tablet_units", "must be dose_units values")
@@ -141,21 +247,41 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
         m = self.mapping
 
         def lookup(sections: list[str], key: str, dtype) -> pl.LazyFrame:
-            rows = [(v, cat) for s in sections for cat, values in m[s].items() for v in values]
-            return pl.DataFrame(rows, schema={key: dtype, "med_category": pl.String}, orient="row").lazy()
+            rows = [
+                (v, cat)
+                for s in sections
+                for cat, values in m[s].items()
+                for v in values
+            ]
+            return pl.DataFrame(
+                rows, schema={key: dtype, "med_category": pl.String}, orient="row"
+            ).lazy()
 
         hospitals = pl.scan_parquet(self.config.staged_path / "patient.parquet").select(
-            STAY, "hospitalid", "hospitaldischargeoffset")
-        excluded = pl.DataFrame([(c, h) for c, hs in m["hicl_excluded_hospitals"].items() for h in hs],
-                                schema={"drughiclseqno": pl.Int64, "hospitalid": pl.Int64}, orient="row").lazy()
-        orders = (self.scan("medication").filter(pl.col("drugordercancelled") == "No")  # MI-1
-                  .join(hospitals, on=STAY, how="inner"))
+            STAY, "hospitalid", "hospitaldischargeoffset"
+        )
+        excluded = pl.DataFrame(
+            [(c, h) for c, hs in m["hicl_excluded_hospitals"].items() for h in hs],
+            schema={"drughiclseqno": pl.Int64, "hospitalid": pl.Int64},
+            orient="row",
+        ).lazy()
+        orders = (
+            self.scan("medication")
+            .filter(pl.col("drugordercancelled") == "No")  # MI-1
+            .join(hospitals, on=STAY, how="inner")
+        )
         named = orders.filter(pl.col("drugname").is_not_null()).join(
-            lookup(["drug_names"], "drugname", pl.String), on="drugname", how="inner")  # MI-4: the name decides
-        nameless = (orders.filter(pl.col("drugname").is_null())
-                    .join(excluded, on=["drughiclseqno", "hospitalid"], how="anti")  # MI-5
-                    .join(lookup(["hicl", "hicl_other_tables"], "drughiclseqno", pl.Int64), on="drughiclseqno",
-                          how="inner"))
+            lookup(["drug_names"], "drugname", pl.String), on="drugname", how="inner"
+        )  # MI-4: the name decides
+        nameless = (
+            orders.filter(pl.col("drugname").is_null())
+            .join(excluded, on=["drughiclseqno", "hospitalid"], how="anti")  # MI-5
+            .join(
+                lookup(["hicl", "hicl_other_tables"], "drughiclseqno", pl.Int64),
+                on="drughiclseqno",
+                how="inner",
+            )
+        )
         return pl.concat([named, nameless], how="vertical")
 
     def annotated(self) -> pl.LazyFrame:
@@ -164,53 +290,125 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
         combos, cont, cc = m["combinations"], m["continuous"], m["catheter_clearance"]
         dosage = pl.col("dosage").str.strip_chars().str.replace_all(r"\s+", " ")
         unit_text = dosage.str.extract(DOSE, 3).str.strip_chars().str.to_lowercase()
-        strengths = pl.DataFrame([(n, c, float(v)) for n, d in combos["strengths"].items() for c, v in d.items()],
-                                 schema={"drugname": pl.String, "med_category": pl.String, "_strength": pl.Float64},
-                                 orient="row").lazy()
-        bolus = pl.DataFrame([(c, s["unit"], float(s["max"])) for c, s in cont["max_bolus_dose"].items()],
-                             schema={"med_category": pl.String, "_unit": pl.String, "_max_bolus": pl.Float64},
-                             orient="row").lazy()
+        strengths = pl.DataFrame(
+            [
+                (n, c, float(v))
+                for n, d in combos["strengths"].items()
+                for c, v in d.items()
+            ],
+            schema={
+                "drugname": pl.String,
+                "med_category": pl.String,
+                "_strength": pl.Float64,
+            },
+            orient="row",
+        ).lazy()
+        bolus = pl.DataFrame(
+            [
+                (c, s["unit"], float(s["max"]))
+                for c, s in cont["max_bolus_dose"].items()
+            ],
+            schema={
+                "med_category": pl.String,
+                "_unit": pl.String,
+                "_max_bolus": pl.Float64,
+            },
+            orient="row",
+        ).lazy()
         disp = m["dispensing"]
         lf = (
             self._identified()
             .with_columns(
-                dosage.str.extract(DOSE, 1).str.replace_all(",", "").cast(pl.Float64).alias("_number"),
+                dosage.str.extract(DOSE, 1)
+                .str.replace_all(",", "")
+                .cast(pl.Float64)
+                .alias("_number"),
                 dosage.str.extract(DOSE, 2).alias("_range_end"),
-                self.value_map("dose_units", pl.when(unit_text != "").then(unit_text)).alias("_unit"),
+                self.value_map(
+                    "dose_units", pl.when(unit_text != "").then(unit_text)
+                ).alias("_unit"),
                 self.value_map("routes", _norm("routeadmin")).alias("_route"),
-                (pl.col("drugname").is_in(list(set(combos["strengths"]) | set(combos["no_strength_names"])))
-                 .fill_null(False)
-                 | (pl.col("drugname").is_null() & pl.col("drughiclseqno").is_in(combos["hicl"]))).alias("_combo"),
+                (
+                    pl.col("drugname")
+                    .is_in(
+                        list(
+                            set(combos["strengths"]) | set(combos["no_strength_names"])
+                        )
+                    )
+                    .fill_null(False)
+                    | (
+                        pl.col("drugname").is_null()
+                        & pl.col("drughiclseqno").is_in(combos["hicl"])
+                    )
+                ).alias("_combo"),
             )
             .join(strengths, on=["drugname", "med_category"], how="left")
             .join(bolus, on=["med_category", "_unit"], how="left")
             .with_columns(
                 # MI-10: a single number with a listed unit; ranges, codes and other units give no dose
-                (pl.col("_number").is_not_null() & pl.col("_range_end").is_null()
-                 & ~pl.col("_unit").is_in(list(UNIT_CLASSES))).alias("_parsed"),
+                (
+                    pl.col("_number").is_not_null()
+                    & pl.col("_range_end").is_null()
+                    & ~pl.col("_unit").is_in(list(UNIT_CLASSES))
+                ).alias("_parsed"),
             )
         )
-        tablets = pl.col("_parsed") & pl.col("_unit").is_in(combos["tablet_units"]) & pl.col("_strength").is_not_null()
+        tablets = (
+            pl.col("_parsed")
+            & pl.col("_unit").is_in(combos["tablet_units"])
+            & pl.col("_strength").is_not_null()
+        )
         dose_ok = pl.col("_parsed") & ~pl.col("_combo")
         return lf.with_columns(
             # MI-11: n tablets of a combination product -> n x the component's strength in mg; otherwise no dose
-            pl.when(pl.col("_combo") & tablets).then(pl.col("_number") * pl.col("_strength"))
-            .when(dose_ok).then(pl.col("_number")).alias("med_dose"),
-            pl.when(pl.col("_combo") & tablets).then(pl.lit("mg")).when(dose_ok).then(pl.col("_unit")).alias("med_dose_unit"),
+            pl.when(pl.col("_combo") & tablets)
+            .then(pl.col("_number") * pl.col("_strength"))
+            .when(dose_ok)
+            .then(pl.col("_number"))
+            .alias("med_dose"),
+            pl.when(pl.col("_combo") & tablets)
+            .then(pl.lit("mg"))
+            .when(dose_ok)
+            .then(pl.col("_unit"))
+            .alias("med_dose_unit"),
             # MI-9: an order belonging to medication_admin_continuous
-            ((pl.col("_unit") == "rate") | (pl.col("_route") == "continuous")
-             | _norm("frequency").is_in(cont["frequencies"]).fill_null(False)
-             | pl.col("drugname").is_in(cont["drug_names"]).fill_null(False)
-             | (pl.col("drugname").is_null() & pl.col("drughiclseqno").is_in(cont["hicl"]))
-             | (dose_ok & (pl.col("_number") > pl.col("_max_bolus")).fill_null(False))).alias("_continuous"),
+            (
+                (pl.col("_unit") == "rate")
+                | (pl.col("_route") == "continuous")
+                | _norm("frequency").is_in(cont["frequencies"]).fill_null(False)
+                | pl.col("drugname").is_in(cont["drug_names"]).fill_null(False)
+                | (
+                    pl.col("drugname").is_null()
+                    & pl.col("drughiclseqno").is_in(cont["hicl"])
+                )
+                | (
+                    dose_ok
+                    & (pl.col("_number") > pl.col("_max_bolus")).fill_null(False)
+                )
+            ).alias("_continuous"),
             # MI-8: local routes, and alteplase at a catheter-clearance dose or without a dose in mg
-            ((pl.col("_route") == "local")
-             | ((pl.col("med_category") == cc["med_category"])
-                & ~(dose_ok & (pl.col("_unit") == cc["unit"]) & (pl.col("_number") > cc["max"])))).alias("_local"),
+            (
+                (pl.col("_route") == "local")
+                | (
+                    (pl.col("med_category") == cc["med_category"])
+                    & ~(
+                        dose_ok
+                        & (pl.col("_unit") == cc["unit"])
+                        & (pl.col("_number") > cc["max"])
+                    )
+                )
+            ).alias("_local"),
             # MI-2, MI-13, MI-14: what the row is
-            pl.when(_norm("dosage").is_in(disp["dosage"]) | _norm("frequency").is_in(disp["frequency"])
-                    | _norm("routeadmin").is_in(disp["routeadmin"])).then(pl.lit("dispensing"))
-            .when(pl.col("prn") == "Yes").then(pl.lit("prn_order")).otherwise(pl.lit("order")).alias("_label"),
+            pl.when(
+                _norm("dosage").is_in(disp["dosage"])
+                | _norm("frequency").is_in(disp["frequency"])
+                | _norm("routeadmin").is_in(disp["routeadmin"])
+            )
+            .then(pl.lit("dispensing"))
+            .when(pl.col("prn") == "Yes")
+            .then(pl.lit("prn_order"))
+            .otherwise(pl.lit("order"))
+            .alias("_label"),
         )
 
     def transform(self) -> pl.LazyFrame:
@@ -218,8 +416,11 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
         has = lambda col: pl.col(col).is_not_null()  # noqa: E731
         return (
             self.annotated()
-            .filter(~pl.col("_continuous") & ~pl.col("_local")
-                    & (pl.col("drugstartoffset") <= pl.col("hospitaldischargeoffset")))  # MI-3
+            .filter(
+                ~pl.col("_continuous")
+                & ~pl.col("_local")
+                & (pl.col("drugstartoffset") <= pl.col("hospitaldischargeoffset"))
+            )  # MI-3
             .join(self.stays(), on=STAY, how="inner")
             .select(
                 "hospitalization_id",
@@ -227,23 +428,44 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
                 offset_to_dttm("drugstartoffset").alias("admin_dttm"),  # MI-3
                 pl.col("drugname").alias("med_name"),
                 "med_category",
-                pl.col("med_category").replace_strict(m["med_group"], return_dtype=pl.String).alias("med_group"),
+                pl.col("med_category")
+                .replace_strict(m["med_group"], return_dtype=pl.String)
+                .alias("med_group"),
                 pl.col("routeadmin").alias("med_route_name"),
-                pl.when(pl.col("_route").is_in(self.clif_routes)).then(pl.col("_route")).alias("med_route_category"),
+                pl.when(pl.col("_route").is_in(self.clif_routes))
+                .then(pl.col("_route"))
+                .alias("med_route_category"),
                 "med_dose",
                 "med_dose_unit",
-                pl.col("_label").replace_strict(m["labels"], return_dtype=pl.String).alias("mar_action_name"),
+                pl.col("_label")
+                .replace_strict(m["labels"], return_dtype=pl.String)
+                .alias("mar_action_name"),
                 pl.lit(m["mar_action_category"]).alias("mar_action_category"),  # MI-2
                 pl.lit(m["mar_action_group"]).alias("mar_action_group"),
-                pl.col("_label").replace_strict(LABEL_RANK, return_dtype=pl.Int8).alias("_rank"),
-                (pl.col("drugorderoffset") - pl.col("hospitaladmitoffset")).alias("_ordered"),  # hospital timeline
+                pl.col("_label")
+                .replace_strict(LABEL_RANK, return_dtype=pl.Int8)
+                .alias("_rank"),
+                (pl.col("drugorderoffset") - pl.col("hospitaladmitoffset")).alias(
+                    "_ordered"
+                ),  # hospital timeline
                 "medicationid",
             )
             # MI-15: one row per key, preferring a scheduled order, then a PRN order, then a dispensing
             # record; then a row with a dose; with a route; the first order entered; the lowest id.
             .group_by(KEY)
-            .agg(pl.all().sort_by(["_rank", ~has("med_dose"), ~has("med_route_category"), "_ordered",
-                                   "medicationid"]).first())
+            .agg(
+                pl.all()
+                .sort_by(
+                    [
+                        "_rank",
+                        ~has("med_dose"),
+                        ~has("med_route_category"),
+                        "_ordered",
+                        "medicationid",
+                    ]
+                )
+                .first()
+            )
             .drop("_rank", "_ordered", "medicationid")
             .sort(KEY)
         )

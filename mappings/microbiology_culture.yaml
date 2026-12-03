@@ -4,81 +4,85 @@
 # found at one collection time in one fluid category (MB-2); eICU records no order or result time (MB-4).
 # Every culture site and organism must be listed: an unlisted value is an error.
 
-method_category: culture   # every microLab row is a culture result (MB-9)
+method_category: culture # every microLab row is a culture result (MB-9)
 
-fluids:   # culturesite -> fluid_category (MB-5)
-  "Blood, Venipuncture": blood_buffy                       # 3,352 rows
-  "Blood, Central Line": blood_buffy                       # 79
-  "Sputum, Tracheal Specimen": respiratory_tract           # 3,191; CLIF counts tracheal aspirates here
-  "Sputum, Expectorated": respiratory_tract                # 2,013
-  "Bronchial Lavage": respiratory_tract_lower              # 569
-  "Nasopharynx": nasopharynx_upperairway                   # 1,325
-  "Urine, Catheter Specimen": genito_urinary_tract         # 2,132; CLIF counts catheter urine here
-  "Urine, Voided Specimen": genito_urinary_tract           # 1,051
-  "Wound, Decubitus": woundsite                            # 313
-  "Wound, Drainage Fluid": woundsite                       # 78
-  "Wound, Surgical": woundsite                             # 40
-  "Abscess": skin_rash_pustules_abscesses                  # 80; the only category that names abscesses
-  "Skin": skin_unspecified                                 # 24
-  "Stool": feces_stool                                     # 239
-  "Rectal Swab": gastrointestinal_tract                    # 194; CLIF's example for this category
-  "Peritoneal Fluid": peritoneum                           # 172
-  "Pleural Fluid": pleural_cavity_fluid                    # 153
-  "CSF": meninges_csf                                      # 97
-  "Bile": gallbladder_billary_pancreas                     # 1
-  "Other": other_unspecified                               # 1,893
+fluids: # culturesite -> fluid_category (MB-5)
+  "Blood, Venipuncture": blood_buffy # 3,352 rows
+  "Blood, Central Line": blood_buffy # 79
+  "Sputum, Tracheal Specimen": respiratory_tract # 3,191; CLIF counts tracheal aspirates here
+  "Sputum, Expectorated": respiratory_tract # 2,013
+  "Bronchial Lavage": respiratory_tract_lower # 569
+  "Nasopharynx": nasopharynx_upperairway # 1,325
+  "Urine, Catheter Specimen": genito_urinary_tract # 2,132; CLIF counts catheter urine here
+  "Urine, Voided Specimen": genito_urinary_tract # 1,051
+  "Wound, Decubitus": woundsite # 313
+  "Wound, Drainage Fluid": woundsite # 78
+  "Wound, Surgical": woundsite # 40
+  "Abscess": skin_rash_pustules_abscesses # 80; the only category that names abscesses
+  "Skin": skin_unspecified # 24
+  "Stool": feces_stool # 239
+  "Rectal Swab": gastrointestinal_tract # 194; CLIF's example for this category
+  "Peritoneal Fluid": peritoneum # 172
+  "Pleural Fluid": pleural_cavity_fluid # 153
+  "CSF": meninges_csf # 97
+  "Bile": gallbladder_billary_pancreas # 1
+  "Other": other_unspecified # 1,893
 
-organisms:   # organism -> [organism_category, organism_group] (MB-6, MB-7); isolates = (culture, organism) pairs
-  "Staphylococcus aureus": [staphylococcus_aureus, staphylococcus_coag_pos]          # 344 isolates
-  "Staphylococcus epidermidis": [staphylococcus_epidermidis, staphylococcus_coag_neg]  # 23
-  "Staphylococcus hominis": [staphylococcus_hominis, staphylococcus_coag_neg]        # 3
-  "Streptococcus pneumoniae": [streptococcus_pneumoniae, streptococcus]               # 46
-  "Streptococcus pyogenes": [streptococcus_pyogenes, streptococcus]                   # 2
-  "Streptococcus species, other": [streptococcus_sp, streptococcus]                   # 15
-  "Enterococcus faecalis": [enterococcus_faecalis, enterococcus]                      # 29
-  "Enterococcus fecium": [enterococcus_faecium, enterococcus]                         # 13
-  "Escherichia coli": [escherichia_coli, escherichia]                                 # 145
-  "Klebsiella pneumoniae": [klebsiella_pneumoniae, klebsiella]                        # 75
-  "Klebsiella oxytoca": [klebsiella_oxytoca, klebsiella]                              # 15
-  "Enterobacter cloacae": [enterobacter_cloacae, enterobacter]                        # 13
-  "Enterobacter sp.": [enterobacter_sp, enterobacter]                                 # 5
-  "Proteus mirabilis (indole +)": [proteus_mirabilis, bacteria_other]                 # 20; P. mirabilis is indole-negative, but the
-                                                                                      # ampicillin and cefazolin results fit it (MB-6)
-  "Serratia marcescens": [serratia_marcescens, serratia_marcescens]                   # 9
-  "Pseudomonas aeruginosa": [pseudomonas_aeruginosa, pseudomonas_wo_cepacia_maltophilia]  # 76
-  "Stenotrophomonas maltophila": [stenotrophomonas_maltophilia, pseudomonas_stenotrophomonas_xanthomonas_maltophilia]  # 10
-  "Acinetobacter baumanii": [acinetobacter_baumannii, acinetobacter]                  # 7
-  "Haemophilus influenzae": [haemophilus_influenzae, haemophilus]                     # 16
-  "Neisseria meningitides": [neisseria_meningitidis, neisseria]                       # 1
-  "Legionella": [legionella_sp, legionella]                                           # 10, all urine (MB-8)
-  "Campylobacter fetus": [campylobacter_sp, campylobacter]                            # 1; species not in CLIF's list
-  "Bacteroides fragilis": [bacteroides_fragilis, bacteroides]                         # 3
-  "Clostridium difficile": [clostridioides_difficile, clostridium_difficile]          # 95
-  "Corynebacterium sp.": [corynebacterium_sp, corynebacterium]                        # 2
-  "Candida albicans": [candida_albicans, candida_albicans]                            # 83
-  "Candida glabrata": [candida_glabrata, torulopsis_galbrata]                         # 5; Torulopsis glabrata is its old name
-  "Candida tropicalis": [candida_tropicalis, candida_tropicalis]                      # 4
-  "Candida parapsilosis": [candida_parapsilosis, candida_parapsilosis]                # 1
-  "Aspergillus fumigatus": [aspergillus_fumigatus, aspergillus_fumigatus]             # 2
-  "yeast": [yeast, yeast]                                                             # 142
-  "gram positive cocci": [gram_positive_cocci, gram_positive_cocci]                   # 433
-  "gram positive cocci - in clusters": [gram_positive_cocci, gram_positive_cocci]     # 126
-  "gram positive cocci - in chains": [gram_positive_cocci, gram_positive_cocci]       # 88
-  "gram positive diplococci": [gram_positive_cocci, gram_positive_cocci]              # 7; CLIF lists cocci "in pairs" here
-  "gram positive rods": [gram_positive_rod, gram_positive_rod]                        # 100
-  "gram negative rods": [gram_negative_rod, gram_negative_rod]                        # 381
-  "gram negative diplococci": [gram_negative_diplococci, gram_negative_diplococci]    # 7
-  "gram negative cocci": [bacteria_other, bacteria_other]                             # 8; no CLIF category (MB-7)
-  "mixed flora": [bacteria_other, bacteria_other]                                     # 384; respiratory flora below (MB-7)
-  "Other": [null, other_organism]                                                     # 1,561; organism not named (MB-7)
-  "no growth": [no_growth, no_growth]                                                 # 4,215
+organisms: # organism -> [organism_category, organism_group] (MB-6, MB-7); isolates = (culture, organism) pairs
+  "Staphylococcus aureus": [staphylococcus_aureus, staphylococcus_coag_pos] # 344 isolates
+  "Staphylococcus epidermidis": [staphylococcus_epidermidis, staphylococcus_coag_neg] # 23
+  "Staphylococcus hominis": [staphylococcus_hominis, staphylococcus_coag_neg] # 3
+  "Streptococcus pneumoniae": [streptococcus_pneumoniae, streptococcus] # 46
+  "Streptococcus pyogenes": [streptococcus_pyogenes, streptococcus] # 2
+  "Streptococcus species, other": [streptococcus_sp, streptococcus] # 15
+  "Enterococcus faecalis": [enterococcus_faecalis, enterococcus] # 29
+  "Enterococcus fecium": [enterococcus_faecium, enterococcus] # 13
+  "Escherichia coli": [escherichia_coli, escherichia] # 145
+  "Klebsiella pneumoniae": [klebsiella_pneumoniae, klebsiella] # 75
+  "Klebsiella oxytoca": [klebsiella_oxytoca, klebsiella] # 15
+  "Enterobacter cloacae": [enterobacter_cloacae, enterobacter] # 13
+  "Enterobacter sp.": [enterobacter_sp, enterobacter] # 5
+  "Proteus mirabilis (indole +)":
+    [proteus_mirabilis, bacteria_other] # 20; P. mirabilis is indole-negative, but the
+    # ampicillin and cefazolin results fit it (MB-6)
+  "Serratia marcescens": [serratia_marcescens, serratia_marcescens] # 9
+  "Pseudomonas aeruginosa": [pseudomonas_aeruginosa, pseudomonas_wo_cepacia_maltophilia] # 76
+  "Stenotrophomonas maltophila": [
+      stenotrophomonas_maltophilia,
+      pseudomonas_stenotrophomonas_xanthomonas_maltophilia,
+    ] # 10
+  "Acinetobacter baumanii": [acinetobacter_baumannii, acinetobacter] # 7
+  "Haemophilus influenzae": [haemophilus_influenzae, haemophilus] # 16
+  "Neisseria meningitides": [neisseria_meningitidis, neisseria] # 1
+  "Legionella": [legionella_sp, legionella] # 10, all urine (MB-8)
+  "Campylobacter fetus": [campylobacter_sp, campylobacter] # 1; species not in CLIF's list
+  "Bacteroides fragilis": [bacteroides_fragilis, bacteroides] # 3
+  "Clostridium difficile": [clostridioides_difficile, clostridium_difficile] # 95
+  "Corynebacterium sp.": [corynebacterium_sp, corynebacterium] # 2
+  "Candida albicans": [candida_albicans, candida_albicans] # 83
+  "Candida glabrata": [candida_glabrata, torulopsis_galbrata] # 5; Torulopsis glabrata is its old name
+  "Candida tropicalis": [candida_tropicalis, candida_tropicalis] # 4
+  "Candida parapsilosis": [candida_parapsilosis, candida_parapsilosis] # 1
+  "Aspergillus fumigatus": [aspergillus_fumigatus, aspergillus_fumigatus] # 2
+  "yeast": [yeast, yeast] # 142
+  "gram positive cocci": [gram_positive_cocci, gram_positive_cocci] # 433
+  "gram positive cocci - in clusters": [gram_positive_cocci, gram_positive_cocci] # 126
+  "gram positive cocci - in chains": [gram_positive_cocci, gram_positive_cocci] # 88
+  "gram positive diplococci": [gram_positive_cocci, gram_positive_cocci] # 7; CLIF lists cocci "in pairs" here
+  "gram positive rods": [gram_positive_rod, gram_positive_rod] # 100
+  "gram negative rods": [gram_negative_rod, gram_negative_rod] # 381
+  "gram negative diplococci": [gram_negative_diplococci, gram_negative_diplococci] # 7
+  "gram negative cocci": [bacteria_other, bacteria_other] # 8; no CLIF category (MB-7)
+  "mixed flora": [bacteria_other, bacteria_other] # 384; respiratory flora below (MB-7)
+  "Other": [null, other_organism] # 1,561; organism not named (MB-7)
+  "no growth": [no_growth, no_growth] # 4,215
 
-groups_by_fluid:   # organism -> {fluid_category: organism_group}, replacing the organism's group there (MB-7)
-  "mixed flora":     # 354 of 384 isolates; the other 30 (other site 17, wounds 7, urine 3, ...) keep bacteria_other
+groups_by_fluid: # organism -> {fluid_category: organism_group}, replacing the organism's group there (MB-7)
+  "mixed flora": # 354 of 384 isolates; the other 30 (other site 17, wounds 7, urine 3, ...) keep bacteria_other
     respiratory_tract: pharyngeal_respiratory_flora
     respiratory_tract_lower: pharyngeal_respiratory_flora
     nasopharynx_upperairway: pharyngeal_respiratory_flora
 
-not_cultures:   # organism -> culture sites at which the result is a urinary antigen test, not a culture (MB-8)
-  "Legionella": ["Urine, Catheter Specimen", "Urine, Voided Specimen"]                # 10 rows
-  "Streptococcus pneumoniae": ["Urine, Catheter Specimen", "Urine, Voided Specimen"]  # 16 rows
+not_cultures: # organism -> culture sites at which the result is a urinary antigen test, not a culture (MB-8)
+  "Legionella": ["Urine, Catheter Specimen", "Urine, Voided Specimen"] # 10 rows
+  "Streptococcus pneumoniae": ["Urine, Catheter Specimen", "Urine, Voided Specimen"] # 16 rows

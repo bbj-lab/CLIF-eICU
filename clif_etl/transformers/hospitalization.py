@@ -11,13 +11,19 @@ class HospitalizationTransformer(BaseTransformer):
     def transform(self) -> pl.LazyFrame:
         m = self.mapping
         p = self.scan("patient").select(
-            "patientunitstayid", "age",
-            blank_to_null("hospitaladmitsource").alias("hospitaladmitsource"),  # G-8: an empty value is missing
-            blank_to_null("hospitaldischargelocation").alias("hospitaldischargelocation"),
+            "patientunitstayid",
+            "age",
+            blank_to_null("hospitaladmitsource").alias(
+                "hospitaladmitsource"
+            ),  # G-8: an empty value is missing
+            blank_to_null("hospitaldischargelocation").alias(
+                "hospitaldischargelocation"
+            ),
             "hospitaldischargeoffset",
         )
         elective = self.scan("apachePredVar").select(
-            "patientunitstayid", pl.col("electivesurgery").cast(pl.Int64, strict=False).alias("_elective"),
+            "patientunitstayid",
+            pl.col("electivesurgery").cast(pl.Int64, strict=False).alias("_elective"),
         )
         # Hospital-level fields agree across a hospital stay's unit stays; take the first unit stay.
         first_stay = (
@@ -30,11 +36,19 @@ class HospitalizationTransformer(BaseTransformer):
 
         age = pl.col("age").cast(pl.String).str.strip_chars()
         age_at_admission = (
-            pl.when(age == "> 89").then(pl.lit(m["age_over_89"])).otherwise(age.cast(pl.Int64, strict=False))
+            pl.when(age == "> 89")
+            .then(pl.lit(m["age_over_89"]))
+            .otherwise(age.cast(pl.Int64, strict=False))
         )
-        admission_type = self.value_map("admission_type_category", "hospitaladmitsource")
+        admission_type = self.value_map(
+            "admission_type_category", "hospitaladmitsource"
+        )
         if m.get("elective_surgery_overrides"):
-            admission_type = pl.when(pl.col("_elective") == 1).then(pl.lit("elective")).otherwise(admission_type)
+            admission_type = (
+                pl.when(pl.col("_elective") == 1)
+                .then(pl.lit("elective"))
+                .otherwise(admission_type)
+            )
 
         return first_stay.select(
             "patient_id",
@@ -45,5 +59,7 @@ class HospitalizationTransformer(BaseTransformer):
             pl.col("hospitaladmitsource").alias("admission_type_name"),
             admission_type.alias("admission_type_category"),
             pl.col("hospitaldischargelocation").alias("discharge_name"),
-            self.value_map("discharge_category", "hospitaldischargelocation").alias("discharge_category"),
+            self.value_map("discharge_category", "hospitaldischargelocation").alias(
+                "discharge_category"
+            ),
         ).sort("hospitalization_id")

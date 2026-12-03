@@ -32,7 +32,9 @@ def sort_distinct(lf: pl.LazyFrame, *first: str) -> pl.LazyFrame:
     """
     lf = sort_all(lf, *first)
     columns = lf.collect_schema().names()
-    repeats = pl.all_horizontal([pl.col(c).eq_missing(pl.col(c).shift(1)) for c in columns])
+    repeats = pl.all_horizontal(
+        [pl.col(c).eq_missing(pl.col(c).shift(1)) for c in columns]
+    )
     return lf.filter(~(repeats & (pl.int_range(pl.len()) > 0)))
 
 
@@ -52,7 +54,9 @@ class BaseTransformer(ABC):
         self.mapping: dict = yaml.safe_load(path.read_text()) if path.exists() else {}
 
     def check_inputs(self) -> None:
-        missing = [s for s in ("patient", *self.sources) if not self._staged(s).exists()]
+        missing = [
+            s for s in ("patient", *self.sources) if not self._staged(s).exists()
+        ]
         if missing:
             raise FileNotFoundError(
                 f"{self.name}: prepared eICU table(s) missing in {self.config.staged_path}: {', '.join(missing)}. "
@@ -69,12 +73,16 @@ class BaseTransformer(ABC):
         """Unit-stay lookup with CLIF ids and the hospitalization time anchor (see timeline.py)."""
         return timeline.stays(self.config.staged_path, self.config.timestamps)
 
-    def require_keys(self, spec: dict, keys: set[str], where: str = "top level") -> None:
+    def require_keys(
+        self, spec: dict, keys: set[str], where: str = "top level"
+    ) -> None:
         """G-6: a mapping section must have exactly the keys the transformer reads."""
         unknown, missing = set(spec) - keys, keys - set(spec)
         if unknown or missing:
-            raise ValueError(f"{self.name}.yaml {where}: unexpected keys {sorted(unknown, key=str)}, "
-                             f"missing keys {sorted(missing)}")
+            raise ValueError(
+                f"{self.name}.yaml {where}: unexpected keys {sorted(unknown, key=str)}, "
+                f"missing keys {sorted(missing)}"
+            )
 
     def value_map(self, key: str, column: str | pl.Expr) -> pl.Expr:
         """Map source values with the YAML spec `mapping[key]` = {map: {...}, default: ..., missing: ...}.
@@ -88,10 +96,18 @@ class BaseTransformer(ABC):
         kwargs = {"default": spec["default"]} if "default" in spec else {}
         mapped = source.replace_strict(spec["map"], return_dtype=pl.String, **kwargs)
         if "missing" in spec:
-            mapped = pl.when(source.is_null()).then(pl.lit(spec["missing"])).otherwise(mapped)
+            mapped = (
+                pl.when(source.is_null())
+                .then(pl.lit(spec["missing"]))
+                .otherwise(mapped)
+            )
         unknown_keys = set(spec) - {"map", "default", "missing"}
-        if unknown_keys:  # e.g. a YAML `null:` key, which parses as None rather than "null"
-            raise ValueError(f"{self.name}.yaml {key}: unexpected keys {sorted(unknown_keys, key=str)}")
+        if (
+            unknown_keys
+        ):  # e.g. a YAML `null:` key, which parses as None rather than "null"
+            raise ValueError(
+                f"{self.name}.yaml {key}: unexpected keys {sorted(unknown_keys, key=str)}"
+            )
         return mapped
 
     @abstractmethod

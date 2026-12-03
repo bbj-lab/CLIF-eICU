@@ -24,7 +24,9 @@ class PatientTransformer(BaseTransformer):
             "patientunitstayid",
             blank_to_null("gender").alias("gender"),  # G-8: an empty value is missing
             blank_to_null("ethnicity").alias("ethnicity"),
-            "hospitaldischargeyear", "hospitaldischargestatus", "hospitaldischargeoffset",
+            "hospitaldischargeyear",
+            "hospitaldischargestatus",
+            "hospitaldischargeoffset",
         )
         died = pl.col("hospitaldischargestatus") == m["death_status"]
         per_patient = (
@@ -32,16 +34,25 @@ class PatientTransformer(BaseTransformer):
             .join(p, on="patientunitstayid", how="inner")
             .group_by("patient_id")
             .agg(
-                pl.coalesce(_first("gender", m["sex_informative"]), _first("gender")).alias("sex_name"),
-                pl.coalesce(_first("ethnicity", m["race_informative"]), _first("ethnicity")).alias("race_name"),
+                pl.coalesce(
+                    _first("gender", m["sex_informative"]), _first("gender")
+                ).alias("sex_name"),
+                pl.coalesce(
+                    _first("ethnicity", m["race_informative"]), _first("ethnicity")
+                ).alias("race_name"),
                 # In-hospital death only: the discharge time of a hospital stay that ended in death.
-                pl.when(died).then(offset_to_dttm("hospitaldischargeoffset")).max().alias("death_dttm"),
+                pl.when(died)
+                .then(offset_to_dttm("hospitaldischargeoffset"))
+                .max()
+                .alias("death_dttm"),
             )
         )
         return per_patient.with_columns(
             self.value_map("sex_category", "sex_name").alias("sex_category"),
             self.value_map("race_category", "race_name").alias("race_category"),
             pl.col("race_name").alias("ethnicity_name"),
-            self.value_map("ethnicity_category", "race_name").alias("ethnicity_category"),
+            self.value_map("ethnicity_category", "race_name").alias(
+                "ethnicity_category"
+            ),
             pl.lit(m["language_category"]).alias("language_category"),
         ).sort("patient_id")

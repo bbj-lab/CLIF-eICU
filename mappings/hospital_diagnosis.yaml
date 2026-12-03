@@ -4,22 +4,22 @@
 # stay, each with the ICD codes eCareManager attaches to the diagnosis (DX-1). One row per hospitalization, code
 # and format (DX-5). present-on-admission is not recorded, so `poa_present` is null (DX-6).
 
-code_formats:   # each comma-separated code in `icd9code`; tried in order, the first matching pattern gives the format (DX-3)
-  - {format: ICD9CM, pattern: '^\d{3}(\.\d{1,2})?$'}                  # 2,315,819 codes, e.g. 518.81
-  - {format: ICD9CM, pattern: '^E\d{3}(\.\d)?$'}                      # 11,069 external-cause codes, e.g. E980.2
-  - {format: ICD9CM, pattern: '^V\d{2}(\.\d{1,2})?$'}                 # 3,741 V-codes, e.g. V42.7
-  - {format: ICD10CM, pattern: '^[A-Z]\d[0-9A-Z](\.[0-9A-Z]{1,4})?$'} # 2,221,764 codes, e.g. J96.00
+code_formats: # each comma-separated code in `icd9code`; tried in order, the first matching pattern gives the format (DX-3)
+  - { format: ICD9CM, pattern: '^\d{3}(\.\d{1,2})?$' } # 2,315,819 codes, e.g. 518.81
+  - { format: ICD9CM, pattern: '^E\d{3}(\.\d)?$' } # 11,069 external-cause codes, e.g. E980.2
+  - { format: ICD9CM, pattern: '^V\d{2}(\.\d{1,2})?$' } # 3,741 V-codes, e.g. V42.7
+  - { format: ICD10CM, pattern: '^[A-Z]\d[0-9A-Z](\.[0-9A-Z]{1,4})?$' } # 2,221,764 codes, e.g. J96.00
   # Not read: 31.1 (2,703), an ICD-9 procedure code (tracheostomy), not a diagnosis.
 
-primary:        # diagnosispriority -> diagnosis_primary; a code is primary if any entry with it is Primary (DX-4)
-  Primary: 1    # 450,108 entries
-  Major: 0      # 1,119,718
-  Other: 0      # 1,140,846
+primary: # diagnosispriority -> diagnosis_primary; a code is primary if any entry with it is Primary (DX-4)
+  Primary: 1 # 450,108 entries
+  Major: 0 # 1,119,718
+  Other: 0 # 1,140,846
 
-code_corrections:   # diagnosisstring -> {code as given: corrected code}; both must have the same format (DX-9)
+code_corrections: # diagnosisstring -> {code as given: corrected code}; both must have the same format (DX-9)
   # eICU attaches E87.0 ("Hyperosmolality and hypernatremia") to four hyponatremia diagnoses. Their text and
   # their ICD-9 code 276.1 say hyponatremia, whose ICD-10-CM code is E87.1.
-  "renal|electrolyte imbalance|hyponatremia": {"E87.0": "E87.1"}                             # 8,684 entries
-  "renal|electrolyte imbalance|hyponatremia|due to renal disease": {"E87.0": "E87.1"}        # 159
-  "renal|electrolyte imbalance|hyponatremia|due to diuretics": {"E87.0": "E87.1"}            # 128
-  "renal|electrolyte imbalance|hyponatremia|due to elevated ADH levels": {"E87.0": "E87.1"}  # 72
+  "renal|electrolyte imbalance|hyponatremia": { "E87.0": "E87.1" } # 8,684 entries
+  "renal|electrolyte imbalance|hyponatremia|due to renal disease": { "E87.0": "E87.1" } # 159
+  "renal|electrolyte imbalance|hyponatremia|due to diuretics": { "E87.0": "E87.1" } # 128
+  "renal|electrolyte imbalance|hyponatremia|due to elevated ADH levels": { "E87.0": "E87.1" } # 72

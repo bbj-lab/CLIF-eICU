@@ -9,30 +9,30 @@
 # Rows are points in time: no start/stop intervals are built, activeupondischarge creates no
 # discharge-time rows (EC-8), and device diagnoses are not device records (EC-7).
 
-mcs_group:                  # device_category -> mcs_group
+mcs_group: # device_category -> mcs_group
   IABP: IABP
   HMII: durable_LVAD
 
-treatment:                  # treatment.treatmentstring -> device_category, at treatmentoffset (entry time) (EC-3)
-  "cardiovascular|non-operative procedures|intraaortic balloon pump": IABP   # 3,309 rows
-  "cardiovascular|shock|intraaortic balloon pump": IABP                      # 1,068 rows
+treatment: # treatment.treatmentstring -> device_category, at treatmentoffset (entry time) (EC-3)
+  "cardiovascular|non-operative procedures|intraaortic balloon pump": IABP # 3,309 rows
+  "cardiovascular|shock|intraaortic balloon pump": IABP # 1,068 rows
   # Excluded: "...|intraaortic balloon pump removal" 514 rows, the end of support (EC-5);
   # "cardiovascular|cardiac surgery|implantation of LVAD" 921, "...BIVAD" 89, "...RVAD" 70
   # (the device is not named, EC-4); "...|treatment for hyperthermia|cardiopulmonary bypass" 8 (not MCS).
 
-note:                       # note.notepath -> device_category, at noteoffset (EC-3)
-  "notes/Progress Notes/Surgery/Operative Status/Assist Device/IABP": IABP   # 52 rows, 50 unit stays
+note: # note.notepath -> device_category, at noteoffset (EC-3)
+  "notes/Progress Notes/Surgery/Operative Status/Assist Device/IABP": IABP # 52 rows, 50 unit stays
   # Excluded: ".../Assist Device/LVAD" 5 and ".../Assist Device/ECMO" 4 (device or ECMO
   # configuration not recorded, EC-4).
 
-nurse_assessment:           # nurseAssessment free-text device type, at nurseassessoffset (EC-3)
+nurse_assessment: # nurseAssessment free-text device type, at nurseassessoffset (EC-3)
   celllabel: Ventricular Assist Device
   cellattribute: Type/Device
-  values:                   # value in lower case, inner spaces collapsed -> device_category list
-    iabp: [IABP]                                        # 6 rows
-    "impella, iabp": [IABP]                             # 4; the Impella model is not recorded (EC-4)
-    "thoratec heartmate ii, software version 4.16": [HMII]   # 11
-    heartmate ii: [HMII]                                # 10
+  values: # value in lower case, inner spaces collapsed -> device_category list
+    iabp: [IABP] # 6 rows
+    "impella, iabp": [IABP] # 4; the Impella model is not recorded (EC-4)
+    "thoratec heartmate ii, software version 4.16": [HMII] # 11
+    heartmate ii: [HMII] # 10
     # Excluded (EC-4): impella 72 (model not recorded), thoratech 2 (Thoratec made several pumps),
     # temporary 6, d/c 1, and pacemaker or defibrillator entries filed under this label
     # (single chamber, medtronic aai/ddd, permanent aicd in place, ...).

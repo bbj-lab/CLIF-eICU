@@ -44,8 +44,8 @@ columns:
     required: true
     is_category_column: true
     is_group_column: false
-    permissible_values: 
-      - ed 
+    permissible_values:
+      - ed
       - facility
       - osh
       - direct

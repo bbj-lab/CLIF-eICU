@@ -17,34 +17,34 @@
 # limitation itself. activeupondischarge is used only to tell apart two saves in the same minute
 # (CS-2, CS-12).
 
-cplgroup: Care Limitation               # carePlanGeneral.cplgroup holding the code status picklist
+cplgroup: Care Limitation # carePlanGeneral.cplgroup holding the code status picklist
 
 # carePlanGeneral.cplitemvalue -> role. All 11 values of the group are listed; an unlisted value
 # raises. The order here is the order of the items in code_status_name (CS-8).
 item_roles:
   map:
     Full therapy: full
-    Do not resuscitate: no_cpr                 # CS-5
-    No CPR: no_cpr                             # CS-5: one checkbox among the limitations, not "AND"
-    No intubation: no_intubation               # CS-5, CS-6
-    No cardioversion: partial                  # CS-7: partial code
-    No vasopressors/inotropes: partial         # CS-7: partial code
-    No augmentation of care: partial           # CS-7: no escalation, CPR not stated
-    No blood products: modifier                # CS-7: not a resuscitation measure
-    No blood draws: modifier                   # CS-7: not a resuscitation measure
-    Comfort measures only: comfort             # CS-4
-    Advance directives: modifier               # CS-7: a document exists; its content is unknown
+    Do not resuscitate: no_cpr # CS-5
+    No CPR: no_cpr # CS-5: one checkbox among the limitations, not "AND"
+    No intubation: no_intubation # CS-5, CS-6
+    No cardioversion: partial # CS-7: partial code
+    No vasopressors/inotropes: partial # CS-7: partial code
+    No augmentation of care: partial # CS-7: no escalation, CPR not stated
+    No blood products: modifier # CS-7: not a resuscitation measure
+    No blood draws: modifier # CS-7: not a resuscitation measure
+    Comfort measures only: comfort # CS-4
+    Advance directives: modifier # CS-7: a document exists; its content is unknown
 
 # CS-3: the first rule whose roles are all present in a snapshot gives code_status_category.
 # Limitations take precedence over a "Full therapy" box left ticked (CS-3).
 category_rules:
-  - {roles: [comfort], category: AND}                     # CS-4
-  - {roles: [no_cpr, no_intubation], category: DNR/DNI}   # CS-5
-  - {roles: [no_cpr], category: DNR}                      # CS-5
-  - {roles: [no_intubation, partial], category: Other}    # CS-6: DNI_only promises "other resuscitative measures"
-  - {roles: [no_intubation], category: DNI_only}          # CS-6
-  - {roles: [partial], category: Other}                   # CS-7
-  - {roles: [full], category: Full}
-  - {roles: [modifier], category: Other}                  # CS-7: only blood or directive items
+  - { roles: [comfort], category: AND } # CS-4
+  - { roles: [no_cpr, no_intubation], category: DNR/DNI } # CS-5
+  - { roles: [no_cpr], category: DNR } # CS-5
+  - { roles: [no_intubation, partial], category: Other } # CS-6: DNI_only promises "other resuscitative measures"
+  - { roles: [no_intubation], category: DNI_only } # CS-6
+  - { roles: [partial], category: Other } # CS-7
+  - { roles: [full], category: Full }
+  - { roles: [modifier], category: Other } # CS-7: only blood or directive items
 
-name_separator: "; "                    # CS-8: e.g. "Do not resuscitate; No intubation"
+name_separator: "; " # CS-8: e.g. "Do not resuscitate; No intubation"

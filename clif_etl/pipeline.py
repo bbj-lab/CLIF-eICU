@@ -39,21 +39,25 @@ TRANSFORMER_REGISTRY = {
 # CLIF tables eICU cannot provide, with the reason (see DECISIONS.md).
 NOT_AVAILABLE = {
     "microbiology_nonculture": "eICU has no PCR results for C. difficile, SARS-CoV-2 or RSV, the only tests CLIF 2.1 "
-                               "lists (MN-1)",
+    "lists (MN-1)",
     "patient_procedures": "eICU has no CPT, ICD-10-PCS or HCPCS procedure codes and no billing times (PP-1)",
 }
 
 
 def transformer_class(table: str):
     if table in NOT_AVAILABLE:
-        raise SystemExit(f"CLIF table '{table}' is not available from eICU: {NOT_AVAILABLE[table]}")
+        raise SystemExit(
+            f"CLIF table '{table}' is not available from eICU: {NOT_AVAILABLE[table]}"
+        )
     module, cls = TRANSFORMER_REGISTRY[table].split(":")
     try:
         mod = importlib.import_module(f"clif_etl.transformers.{module}")
     except ModuleNotFoundError as e:
         if e.name != f"clif_etl.transformers.{module}":
             raise
-        raise SystemExit(f"CLIF table '{table}' is not implemented yet (clif_etl/transformers/{module}.py)") from e
+        raise SystemExit(
+            f"CLIF table '{table}' is not implemented yet (clif_etl/transformers/{module}.py)"
+        ) from e
     return getattr(mod, cls)
 
 
@@ -61,7 +65,9 @@ def _resolve_tables(config: PipelineConfig, requested: list[str] | None) -> list
     tables = requested or config.enabled_tables
     unknown = [t for t in tables if t not in TRANSFORMER_REGISTRY]
     if unknown:
-        raise SystemExit(f"Unknown CLIF table(s): {', '.join(unknown)}. Known: {', '.join(TRANSFORMER_REGISTRY)}")
+        raise SystemExit(
+            f"Unknown CLIF table(s): {', '.join(unknown)}. Known: {', '.join(TRANSFORMER_REGISTRY)}"
+        )
     return tables
 
 
@@ -76,7 +82,10 @@ def write_parquet(lf: pl.LazyFrame, path: Path) -> None:
     try:
         lf.sink_parquet(tmp, row_group_size=ROW_GROUP_SIZE)
     except pl.exceptions.PolarsError as e:
-        logger.info("  sink_parquet unavailable for this plan (%s); collecting instead", type(e).__name__)
+        logger.info(
+            "  sink_parquet unavailable for this plan (%s); collecting instead",
+            type(e).__name__,
+        )
         lf.collect(engine="streaming").write_parquet(tmp, row_group_size=ROW_GROUP_SIZE)
     tmp.replace(path)
 
@@ -86,14 +95,20 @@ def _report(config: PipelineConfig, table: str) -> int:
     issues = validate(out, table)
     issues.write_csv(config.output_path / f"clif_{table}_validation.csv")
     counts = dict(issues.group_by("severity").len().iter_rows())
-    logger.info("  Validation: %d error(s), %d warning(s), %d info", counts.get("error", 0),
-                counts.get("warning", 0), counts.get("info", 0))
+    logger.info(
+        "  Validation: %d error(s), %d warning(s), %d info",
+        counts.get("error", 0),
+        counts.get("warning", 0),
+        counts.get("info", 0),
+    )
     for row in issues.filter(pl.col("severity") == "error").iter_rows(named=True):
         logger.error("    %s %s: %s", row["check"], row["column"], row["detail"])
     return counts.get("error", 0)
 
 
-def run_pipeline(config: PipelineConfig, tables: list[str] | None = None, dry_run: bool = False) -> int:
+def run_pipeline(
+    config: PipelineConfig, tables: list[str] | None = None, dry_run: bool = False
+) -> int:
     """Build the requested CLIF tables. Returns the number of validation errors."""
     tables = _resolve_tables(config, tables)
     logger.info("CLIF tables: %s", tables)
@@ -106,12 +121,17 @@ def run_pipeline(config: PipelineConfig, tables: list[str] | None = None, dry_ru
         transformer.check_inputs()
         lf = conform(transformer.transform(), table)
         if dry_run:
-            logger.info("  [dry run] inputs present, plan OK: %d columns", len(lf.collect_schema()))
+            logger.info(
+                "  [dry run] inputs present, plan OK: %d columns",
+                len(lf.collect_schema()),
+            )
             continue
         out = config.output_path / f"clif_{table}.parquet"
         write_parquet(lf, out)
         rows = pl.scan_parquet(out).select(pl.len()).collect().item()
-        logger.info("  Rows: %s -> %s (%.0fs)", f"{rows:,}", out.name, time.time() - start)
+        logger.info(
+            "  Rows: %s -> %s (%.0fs)", f"{rows:,}", out.name, time.time() - start
+        )
         summarize(out).write_csv(config.output_path / f"clif_{table}_summary.csv")
         errors += _report(config, table)
     logger.info("Done.")

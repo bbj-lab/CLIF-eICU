@@ -59,7 +59,7 @@ vital_units:
   heart_rate: (no units)
   sbp: mmHg
   dbp: mmHg
-  spo2: '%'
+  spo2: "%"
   respiratory_rate: (no units)
   map: mmHg
   height_cm: Centimeters

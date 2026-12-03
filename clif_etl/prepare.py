@@ -21,16 +21,44 @@ import polars as pl
 logger = logging.getLogger(__name__)
 
 EICU_TABLES = [
-    "admissionDrug", "admissionDx", "allergy", "apacheApsVar", "apachePatientResult", "apachePredVar",
-    "carePlanCareProvider", "carePlanEOL", "carePlanGeneral", "carePlanGoal", "carePlanInfectiousDisease",
-    "customLab", "diagnosis", "hospital", "infusionDrug", "intakeOutput", "lab", "medication", "microLab",
-    "note", "nurseAssessment", "nurseCare", "nurseCharting", "pastHistory", "patient", "physicalExam",
-    "respiratoryCare", "respiratoryCharting", "treatment", "vitalAperiodic", "vitalPeriodic",
+    "admissionDrug",
+    "admissionDx",
+    "allergy",
+    "apacheApsVar",
+    "apachePatientResult",
+    "apachePredVar",
+    "carePlanCareProvider",
+    "carePlanEOL",
+    "carePlanGeneral",
+    "carePlanGoal",
+    "carePlanInfectiousDisease",
+    "customLab",
+    "diagnosis",
+    "hospital",
+    "infusionDrug",
+    "intakeOutput",
+    "lab",
+    "medication",
+    "microLab",
+    "note",
+    "nurseAssessment",
+    "nurseCare",
+    "nurseCharting",
+    "pastHistory",
+    "patient",
+    "physicalExam",
+    "respiratoryCare",
+    "respiratoryCharting",
+    "treatment",
+    "vitalAperiodic",
+    "vitalPeriodic",
 ]
 MANIFEST = "_manifest.json"
 CHUNK = 64 << 20
 INFER_ROWS = 1_000_000  # schema inference sample; falls back to the whole file if a later row breaks it
-ROW_GROUP_SIZE = 512 * 512  # fixed, so that the file layout does not follow the engine's batches (G-9)
+ROW_GROUP_SIZE = (
+    512 * 512
+)  # fixed, so that the file layout does not follow the engine's batches (G-9)
 
 
 def verify_checksums(raw_path: Path) -> None:
@@ -74,14 +102,19 @@ def _decompress(src: Path, dst: Path) -> int:
 
 def _convert(csv_path: Path, out_path: Path, infer_rows: int | None) -> None:
     tmp = out_path.with_name(out_path.name + ".tmp")
-    pl.scan_csv(csv_path, infer_schema_length=infer_rows, encoding="utf8-lossy").sink_parquet(
-        tmp, compression="zstd", row_group_size=ROW_GROUP_SIZE
-    )
+    pl.scan_csv(
+        csv_path, infer_schema_length=infer_rows, encoding="utf8-lossy"
+    ).sink_parquet(tmp, compression="zstd", row_group_size=ROW_GROUP_SIZE)
     tmp.replace(out_path)
 
 
-def prepare(raw_path: Path, staged_path: Path, tables: list[str] | None = None,
-            force: bool = False, verify: bool = True) -> dict:
+def prepare(
+    raw_path: Path,
+    staged_path: Path,
+    tables: list[str] | None = None,
+    force: bool = False,
+    verify: bool = True,
+) -> dict:
     raw_path, staged_path = Path(raw_path), Path(staged_path)
     if not raw_path.exists():
         raise FileNotFoundError(f"raw_path does not exist: {raw_path}")
@@ -107,7 +140,11 @@ def prepare(raw_path: Path, staged_path: Path, tables: list[str] | None = None,
             try:
                 _convert(tmp_csv, dst, INFER_ROWS)
             except pl.exceptions.PolarsError as e:
-                logger.info("%-26s re-inferring types from the whole file (%s)", name, type(e).__name__)
+                logger.info(
+                    "%-26s re-inferring types from the whole file (%s)",
+                    name,
+                    type(e).__name__,
+                )
                 _convert(tmp_csv, dst, None)
         finally:
             tmp_csv.unlink(missing_ok=True)
@@ -123,6 +160,12 @@ def prepare(raw_path: Path, staged_path: Path, tables: list[str] | None = None,
         }
         manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True))
         note = f", {invalid} non-UTF-8 chunk(s)" if invalid else ""
-        logger.info("%-26s %12s rows  %6.1f MB  %5.0fs%s", name, f"{rows:,}",
-                    dst.stat().st_size / 1e6, time.time() - start, note)
+        logger.info(
+            "%-26s %12s rows  %6.1f MB  %5.0fs%s",
+            name,
+            f"{rows:,}",
+            dst.stat().st_size / 1e6,
+            time.time() - start,
+            note,
+        )
     return manifest

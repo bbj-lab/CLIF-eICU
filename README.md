@@ -1,166 +1,333 @@
 # eICU-CRD to CLIF ETL Pipeline
 
-This repository converts the [eICU Collaborative Research Database](https://physionet.org/content/eicu-crd/2.0/) v2.0 into the [Common Longitudinal ICU data Format (CLIF)](https://clif-icu.com/) v2.1. It is modeled on the CLIF-AmsterdamUMCdb pipeline.
+This repository converts the
+[eICU Collaborative Research Database](https://physionet.org/content/eicu-crd/2.0/)
+v2.0 into the [Common Longitudinal ICU data Format (CLIF)](https://clif-icu.com/)
+v2.1. It is modeled on the CLIF-AmsterdamUMCdb pipeline.
 
-eICU-CRD v2.0 covers 200,859 ICU unit stays in 166,355 hospital stays of 139,367 patients, at 208 US hospitals in 2014–2015.
+eICU-CRD v2.0 covers 200,859 ICU unit stays in 166,355 hospital stays of 139,367
+patients, at 208 US hospitals in 2014–2015.
 
-**Current status:** 16 of the 18 CLIF 2.1 tables are implemented and validated on the full dataset (`patient`, `hospitalization`, `adt`, `vitals`, `labs`, `medication_admin_continuous`, `medication_admin_intermittent`, `respiratory_support`, `patient_assessments`, `code_status`, `hospital_diagnosis`, `microbiology_culture`, `microbiology_susceptibility`, `crrt_therapy`, `position`, `ecmo_mcs`). The other two, `microbiology_nonculture` and `patient_procedures`, are not available from eICU (MN-1, PP-1). [PLAN.md](PLAN.md) summarises each table. Every design and mapping choice is recorded in [DECISIONS.md](DECISIONS.md), and choices still for the project owner to confirm are marked there.
+**Current status:** 16 of the 18 CLIF 2.1 tables are implemented and validated on
+the full dataset (`patient`, `hospitalization`, `adt`, `vitals`, `labs`,
+`medication_admin_continuous`, `medication_admin_intermittent`,
+`respiratory_support`, `patient_assessments`, `code_status`,
+`hospital_diagnosis`, `microbiology_culture`, `microbiology_susceptibility`,
+`crrt_therapy`, `position`, `ecmo_mcs`). The other two, `microbiology_nonculture`
+and `patient_procedures`, are not available from eICU (MN-1, PP-1).
+[PLAN.md](PLAN.md) summarises each table. Every design and mapping choice is
+recorded in [DECISIONS.md](DECISIONS.md), and choices still for the project owner
+to confirm are marked there.
 
 ## Table of Contents
 
--   [Getting Started](#getting-started)
--   [Prerequisites](#prerequisites)
--   [Usage](#usage)
--   [Time Model](#time-model)
--   [Output](#output)
--   [Data Notes](#data-notes)
--   [Project Layout](#project-layout)
--   [Adding a Table](#adding-a-table)
--   [Resources](#resources)
--   [CLIF 2.1 Table Progress](#clif-21-table-progress)
+- [Getting Started](#getting-started)
+- [Prerequisites](#prerequisites)
+- [Usage](#usage)
+- [Time Model](#time-model)
+- [Output](#output)
+- [Data Notes](#data-notes)
+- [Project Layout](#project-layout)
+- [Adding a Table](#adding-a-table)
+- [Resources](#resources)
+- [CLIF 2.1 Table Progress](#clif-21-table-progress)
 
 ## Getting Started
 
-Check the [Prerequisites](#prerequisites), then follow the [Usage](#usage) steps. Steps 1–3 only need to be done once.
+Check the [Prerequisites](#prerequisites), then follow the [Usage](#usage) steps.
+Steps 1–3 only need to be done once.
 
-Read the [Time Model](#time-model) before analysing any output: eICU has no calendar dates, so every datetime is placed on a synthetic calendar. [DECISIONS.md](DECISIONS.md) explains every mapping choice. When you change a choice, add or amend its entry.
+Read the [Time Model](#time-model) before analysing any output: eICU has no
+calendar dates, so every datetime is placed on a synthetic calendar.
+[DECISIONS.md](DECISIONS.md) explains every mapping choice. When you change a
+choice, add or amend its entry.
 
 ## Prerequisites
 
--   **eICU-CRD access**: complete PhysioNet credentialing and the data use agreement, then download the [eICU-CRD v2.0](https://physionet.org/content/eicu-crd/2.0/) files (31 `*.csv.gz` files plus `SHA256SUMS.txt`).
--   **[uv](https://docs.astral.sh/uv/getting-started/installation/) and Git**: uv installs Python 3.12 for the project if you don't already have it.
--   **Disk space**: 5.2 GB for the download, 4.2 GB for the prepared Parquet files, plus temporary space for the largest decompressed file (about 15 GB) while preparing.
--   **Memory**: preparing peaked at 2.9 GB. Building all 16 tables in one run took 42–46 seconds and peaked at 11.5 GB (maximum resident set size), with `POLARS_MAX_THREADS=4`.
+- **eICU-CRD access**: complete PhysioNet credentialing and the data use
+  agreement, then download the
+  [eICU-CRD v2.0](https://physionet.org/content/eicu-crd/2.0/) files (31
+  `*.csv.gz` files plus `SHA256SUMS.txt`).
+- **[uv](https://docs.astral.sh/uv/getting-started/installation/) and Git**: uv
+  installs Python 3.12 for the project if you don't already have it.
+- **Disk space**: 5.2 GB for the download, 4.2 GB for the prepared Parquet files,
+  plus temporary space for the largest decompressed file (about 15 GB) while
+  preparing.
+- **Memory**: preparing peaked at 2.9 GB. Building all 16 tables in one run took
+  42–46 seconds and peaked at 11.5 GB (maximum resident set size), with
+  `POLARS_MAX_THREADS=4`.
 
 ## Usage
 
 ### 1. Install
 
-``` bash
+```bash
 cd CLIF-eICU
 uv sync
 ```
 
 ### 2. Link the source data
 
-Point `data/raw` at the folder with the downloaded `*.csv.gz` files. Alternatively, set `raw_path` in `config.yaml`:
+Point `data/raw` at the folder with the downloaded `*.csv.gz` files.
+Alternatively, set `raw_path` in `config.yaml`:
 
-``` bash
+```bash
 mkdir -p data
 ln -s /path/to/eicu-collaborative-research-database-2.0 data/raw
 ```
 
 ### 3. Prepare the data (once)
 
-``` bash
+```bash
 uv run main.py prepare
 ```
 
-This checks every file against `SHA256SUMS.txt`, then converts the 31 tables to Parquet in `data/parquet/` and writes `_manifest.json` with row counts and column types. It took under 2 minutes on an Apple M5 Pro. Tables that are already up to date are skipped; use `--force` to redo them, or `--tables` to convert only some.
+This checks every file against `SHA256SUMS.txt`, then converts the 31 tables to
+Parquet in `data/parquet/` and writes `_manifest.json` with row counts and column
+types. It took under 2 minutes on an Apple M5 Pro. Tables that are already up to
+date are skipped; use `--force` to redo them, or `--tables` to convert only some.
 
 ### 4. Build the CLIF tables
 
-``` bash
+```bash
 uv run main.py run --dry-run    # check that the inputs exist and the query plans build
 uv run main.py run              # build all tables enabled in config.yaml
 uv run main.py run --tables patient hospitalization
 ```
 
-Each table is validated against the CLIF 2.1 schema as soon as it is written, and the command exits with an error if any check fails. Unknown table names are rejected. To re-validate existing output:
+Each table is validated against the CLIF 2.1 schema as soon as it is written, and
+the command exits with an error if any check fails. Unknown table names are
+rejected. To re-validate existing output:
 
-``` bash
+```bash
 uv run main.py validate
 ```
 
 ### 5. Run the tests
 
-``` bash
+```bash
 uv run pytest
 ```
 
-The tests build all implemented tables from a small synthetic dataset. They check the time model, the mappings, order independence, reproducible files, and CLIF validation.
+The tests build all implemented tables from a small synthetic dataset. They check
+the time model, the mappings, order independence, reproducible files, and CLIF
+validation.
 
 ## Time Model
 
-eICU records each event as minutes since the admission of one ICU unit stay. It adds the hospital admission offset and clock time, and the year of hospital discharge. The pipeline does the following:
+eICU records each event as minutes since the admission of one ICU unit stay. It
+adds the hospital admission offset and clock time, and the year of hospital
+discharge. The pipeline does the following:
 
-1.  It puts every event of a hospital stay on one timeline: minutes since hospital admission = event offset − `hospitaladmitoffset`. Elapsed times within a hospitalization are exact.
-2.  It places the hospital admission on **1 January of the discharge year**, at the recorded admission clock time truncated to the minute (eICU offsets have minute resolution).
-3.  It reads those clock times as local time in `Etc/GMT+6` (fixed UTC−6) and stores them in UTC, as CLIF requires. Decoding with the same zone gives back the recorded eICU clock times. On the full data this reproduces 100% of hospital and unit admission and discharge times, to the minute. If you use clifpy, set its site time zone to `Etc/GMT+6`. `US/Central` gives the same result for dates before the March DST change.
+1.  It puts every event of a hospital stay on one timeline: minutes since
+    hospital admission = event offset − `hospitaladmitoffset`. Elapsed times
+    within a hospitalization are exact.
+2.  It places the hospital admission on **1 January of the discharge year**, at
+    the recorded admission clock time truncated to the minute (eICU offsets have
+    minute resolution).
+3.  It reads those clock times as local time in `Etc/GMT+6` (fixed UTC−6) and
+    stores them in UTC, as CLIF requires. Decoding with the same zone gives back
+    the recorded eICU clock times. On the full data this reproduces 100% of
+    hospital and unit admission and discharge times, to the minute. If you use
+    clifpy, set its site time zone to `Etc/GMT+6`. `US/Central` gives the same
+    result for dates before the March DST change.
 
 Limitations:
 
--   **Calendar dates are synthetic.** Every hospitalization starts in January. Don't analyse calendar trends, seasons or day-of-week effects.
--   **The time between a patient's hospitalizations is unknown.** For the 15,343 patients with several hospital stays in the same year, the stays overlap. Readmission intervals can't be derived.
--   **Patient-level tables mix overlapping stays.** `code_status` has no `hospitalization_id`, so the rows of a patient's overlapping hospitalizations interleave (14,539 patients). To attribute code status to one hospitalization, exclude patients whose `clif_hospitalization` intervals overlap (CS-13).
+- **Calendar dates are synthetic.** Every hospitalization starts in January.
+  Don't analyse calendar trends, seasons or day-of-week effects.
+- **The time between a patient's hospitalizations is unknown.** For the 15,343
+  patients with several hospital stays in the same year, the stays overlap.
+  Readmission intervals can't be derived.
+- **Patient-level tables mix overlapping stays.** `code_status` has no
+  `hospitalization_id`, so the rows of a patient's overlapping hospitalizations
+  interleave (14,539 patients). To attribute code status to one hospitalization,
+  exclude patients whose `clif_hospitalization` intervals overlap (CS-13).
 
-The anchor date and time zone are set under `timestamps` in `config.yaml`; see T-3 and T-5 in [DECISIONS.md](DECISIONS.md).
+The anchor date and time zone are set under `timestamps` in `config.yaml`; see
+T-3 and T-5 in [DECISIONS.md](DECISIONS.md).
 
 ## Output
 
-Each table produces `output/clif_<table>.parquet`, a descriptive `clif_<table>_summary.csv`, and `clif_<table>_validation.csv` with any validation findings. Rows are sorted, so a rerun on the same data with the same Polars version writes identical files, at any thread count (G-9).
+Each table produces `output/clif_<table>.parquet`, a descriptive
+`clif_<table>_summary.csv`, and `clif_<table>_validation.csv` with any validation
+findings. Rows are sorted, so a rerun on the same data with the same Polars
+version writes identical files, at any thread count (G-9).
 
-| Table | Rows | Size | Description |
-|---|---:|---:|---|
-| `clif_patient.parquet` | 139,367 | \~0.7 MB | Sex, race, ethnicity and in-hospital death time |
-| `clif_hospitalization.parquet` | 166,355 | \~2.3 MB | Hospital stays: admission and discharge, age, admission type, discharge category |
-| `clif_adt.parquet` | 178,949 | \~1.7 MB | ICU stays with ICU type and hospital teaching status; consecutive unit stays in one unit type are merged |
-| `clif_vitals.parquet` | 106,175,500 | \~319 MB | Charted heart rate, blood pressure, respiratory rate, SpO2 and temperature; admission height and weight; charted body weights |
-| `clif_labs.parquet` | 27,237,977 | \~239 MB | 46 CLIF lab categories from 43 eICU lab names, in CLIF reference units |
-| `clif_medication_admin_continuous.parquet` | 4,401,883 | \~12 MB | Infusion rates charted on the flowsheet: 60 drug and fluid categories for 56,544 hospitalizations, in the charted unit (56% ml/hr) |
-| `clif_medication_admin_intermittent.parquet` | 1,403,763 | \~16 MB | Pharmacy order starts (not administrations) of 99 intermittent drug categories for 130,350 hospitalizations, with the dose as ordered |
-| `clif_respiratory_support.parquet` | 8,040,744 | \~35 MB | O2 devices, ventilator settings and observations charted per minute, for 140,890 hospitalizations; IMV is inferred from ventilator settings where no device is charted |
-| `clif_patient_assessments.parquet` | 20,027,479 | \~42 MB | GCS (components and total), RASS, SAS, pain scores (NRS, CPOT, NVPS), CAM-ICU, ICDSC, Braden, Morse fall scale and train-of-four, for 164,753 hospitalizations |
-| `clif_code_status.parquet` | 186,221 | \~1.4 MB | Each change of the care plan's code status, for 134,874 patients |
-| `clif_hospital_diagnosis.parquet` | 1,008,830 | \~2.5 MB | ICD-9-CM and ICD-10-CM codes of the diagnoses documented in the ICU (not billing codes), for 141,452 hospitalizations |
-| `clif_microbiology_culture.parquet` | 8,399 | \~117 kB | Organisms (or no growth) per culture time and fluid, for 2,797 hospitalizations at the 22 hospitals with microbiology data |
-| `clif_microbiology_susceptibility.parquet` | 6,832 | \~17 kB | Antibiotic results of 732 organisms, linked by `organism_id` |
-| `clif_crrt_therapy.parquet` | 6,977 | \~49 kB | Documented CVVHD and CVVH for 1,344 hospitalizations at 79 hospitals; no CRRT settings |
-| `clif_position.parquet` | 177,361 | \~0.5 MB | Charted body positions (prone or not) for 8,734 hospitalizations at 14 hospitals, plus prone-positioning treatment entries |
-| `clif_ecmo_mcs.parquet` | 4,344 | \~34 kB | Documented IABP (1,262 hospitalizations) and HeartMate II (1) use; no device settings |
+| Table                                        |        Rows |     Size | Description                                                                                                                                                            |
+| -------------------------------------------- | ----------: | -------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clif_patient.parquet`                       |     139,367 | \~0.7 MB | Sex, race, ethnicity and in-hospital death time                                                                                                                        |
+| `clif_hospitalization.parquet`               |     166,355 | \~2.3 MB | Hospital stays: admission and discharge, age, admission type, discharge category                                                                                       |
+| `clif_adt.parquet`                           |     178,949 | \~1.7 MB | ICU stays with ICU type and hospital teaching status; consecutive unit stays in one unit type are merged                                                               |
+| `clif_vitals.parquet`                        | 106,175,500 | \~319 MB | Charted heart rate, blood pressure, respiratory rate, SpO2 and temperature; admission height and weight; charted body weights                                          |
+| `clif_labs.parquet`                          |  27,237,977 | \~239 MB | 46 CLIF lab categories from 43 eICU lab names, in CLIF reference units                                                                                                 |
+| `clif_medication_admin_continuous.parquet`   |   4,401,883 |  \~12 MB | Infusion rates charted on the flowsheet: 60 drug and fluid categories for 56,544 hospitalizations, in the charted unit (56% ml/hr)                                     |
+| `clif_medication_admin_intermittent.parquet` |   1,403,763 |  \~16 MB | Pharmacy order starts (not administrations) of 99 intermittent drug categories for 130,350 hospitalizations, with the dose as ordered                                  |
+| `clif_respiratory_support.parquet`           |   8,040,744 |  \~35 MB | O2 devices, ventilator settings and observations charted per minute, for 140,890 hospitalizations; IMV is inferred from ventilator settings where no device is charted |
+| `clif_patient_assessments.parquet`           |  20,027,479 |  \~42 MB | GCS (components and total), RASS, SAS, pain scores (NRS, CPOT, NVPS), CAM-ICU, ICDSC, Braden, Morse fall scale and train-of-four, for 164,753 hospitalizations         |
+| `clif_code_status.parquet`                   |     186,221 | \~1.4 MB | Each change of the care plan's code status, for 134,874 patients                                                                                                       |
+| `clif_hospital_diagnosis.parquet`            |   1,008,830 | \~2.5 MB | ICD-9-CM and ICD-10-CM codes of the diagnoses documented in the ICU (not billing codes), for 141,452 hospitalizations                                                  |
+| `clif_microbiology_culture.parquet`          |       8,399 | \~117 kB | Organisms (or no growth) per culture time and fluid, for 2,797 hospitalizations at the 22 hospitals with microbiology data                                             |
+| `clif_microbiology_susceptibility.parquet`   |       6,832 |  \~17 kB | Antibiotic results of 732 organisms, linked by `organism_id`                                                                                                           |
+| `clif_crrt_therapy.parquet`                  |       6,977 |  \~49 kB | Documented CVVHD and CVVH for 1,344 hospitalizations at 79 hospitals; no CRRT settings                                                                                 |
+| `clif_position.parquet`                      |     177,361 | \~0.5 MB | Charted body positions (prone or not) for 8,734 hospitalizations at 14 hospitals, plus prone-positioning treatment entries                                             |
+| `clif_ecmo_mcs.parquet`                      |       4,344 |  \~34 kB | Documented IABP (1,262 hospitalizations) and HeartMate II (1) use; no device settings                                                                                  |
 
-Validation of all sixteen tables reports no errors, and `medication_admin_continuous`, `code_status`, `microbiology_susceptibility` and `position` have no warnings. The warnings for the others are:
+Validation of all sixteen tables reports no errors, and
+`medication_admin_continuous`, `code_status`, `microbiology_susceptibility` and
+`position` have no warnings. The warnings for the others are:
 
--   `birth_date` is unavailable in eICU.
--   `death_dttm` is empty for patients who left hospital alive.
--   84 hospitalizations have no age.
--   13 hospital stays and 2 ICU unit stays end before they start in the source data. They are kept as recorded (H-5, A-3).
--   Small fractions of vitals and labs fall outside clifpy's plausible ranges, e.g. 0.08% of respiratory rates and 0.82% of weights, mostly charted weights below 30 kg. Values are kept as recorded (decisions V-5, L-10).
--   `ecmo_mcs`'s required `device_rate`, `sweep`, `flow` and `fdO2` columns are entirely null, because eICU records no device settings (EC-2).
--   `crrt_therapy`'s five required flow, fluid-rate and ultrafiltration columns are entirely null, because eICU records no CRRT settings (CR-4).
--   `microbiology_culture`'s required `order_dttm` and `result_dttm` are entirely null, because eICU records only the collection time (MB-4). `organism_category` is null in 18.6% of rows, where eICU's organism is "Other" (MB-7).
--   `medication_admin_intermittent` has no dose in 24.9% of rows (empty or text dosage, ranges, numeric unit codes, combination products) and no CLIF route in 9.5% (MI-7, MI-10).
--   `respiratory_support` has missing-value warnings for 20 of the columns clifpy requires: each row holds only what was charted at that minute, and most settings apply only to ventilated rows. `inspiratory_time_set` and `peep_obs` are entirely null, because eICU records neither (RS-3). `device_category` is null in 61% of rows, mostly an O2 flow or FiO2 charted without a device at that minute.
--   `patient_assessments` has a null `categorical_value` in scored rows and a null `numerical_value` in categorical results (CAM-ICU, "Unable to score due to medication"); `text_value` is entirely null (PA-10).
--   `hospital_diagnosis`'s required `poa_present` is entirely null, because eICU does not record present-on-admission (DX-6).
+- `birth_date` is unavailable in eICU.
+- `death_dttm` is empty for patients who left hospital alive.
+- 84 hospitalizations have no age.
+- 13 hospital stays and 2 ICU unit stays end before they start in the source
+  data. They are kept as recorded (H-5, A-3).
+- Small fractions of vitals and labs fall outside clifpy's plausible ranges, e.g.
+  0.08% of respiratory rates and 0.82% of weights, mostly charted weights below
+  30 kg. Values are kept as recorded (decisions V-5, L-10).
+- `ecmo_mcs`'s required `device_rate`, `sweep`, `flow` and `fdO2` columns are
+  entirely null, because eICU records no device settings (EC-2).
+- `crrt_therapy`'s five required flow, fluid-rate and ultrafiltration columns are
+  entirely null, because eICU records no CRRT settings (CR-4).
+- `microbiology_culture`'s required `order_dttm` and `result_dttm` are entirely
+  null, because eICU records only the collection time (MB-4). `organism_category`
+  is null in 18.6% of rows, where eICU's organism is "Other" (MB-7).
+- `medication_admin_intermittent` has no dose in 24.9% of rows (empty or text
+  dosage, ranges, numeric unit codes, combination products) and no CLIF route in
+  9.5% (MI-7, MI-10).
+- `respiratory_support` has missing-value warnings for 20 of the columns clifpy
+  requires: each row holds only what was charted at that minute, and most
+  settings apply only to ventilated rows. `inspiratory_time_set` and `peep_obs`
+  are entirely null, because eICU records neither (RS-3). `device_category` is
+  null in 61% of rows, mostly an O2 flow or FiO2 charted without a device at that
+  minute.
+- `patient_assessments` has a null `categorical_value` in scored rows and a null
+  `numerical_value` in categorical results (CAM-ICU, "Unable to score due to
+  medication"); `text_value` is entirely null (PA-10).
+- `hospital_diagnosis`'s required `poa_present` is entirely null, because eICU
+  does not record present-on-admission (DX-6).
 
-Outputs contain patient-level data covered by the PhysioNet data use agreement. `data/` and `output/` are excluded from git; don't commit or share them.
+Outputs contain patient-level data covered by the PhysioNet data use agreement.
+`data/` and `output/` are excluded from git; don't commit or share them.
 
 ## Data Notes
 
--   **Identifiers**: `patient_id` = `uniquepid`, `hospitalization_id` = `patienthealthsystemstayid`. ADT rows come from the ICU unit stays (`patientunitstayid`). The 1,211 zero-length unit stays are dropped (A-3), and a unit stay that starts when the previous one ends, in the same unit type, is merged into it (A-5). 71 hospitalizations whose only unit stay is zero-length therefore have no ADT row, but they keep their rows in the other tables.
--   **Missing text**: eICU writes a missing text value as an empty string. Empty or blank text is read as missing (G-8).
--   **ADT is ICU-only**: eICU records no ward, ED or operating-room stays. Step-down unit stays (eICU's "stepdown/other", 12.6% of unit stays) remain ICU rows of their unit (A-4). Most of them continue the previous stay in the same unit type and are merged into it, as are transfers between two units of the same type (A-5). Neuro ICU is `mixed_neuro_icu`, because 27% of its unit stays are operative admissions (A-2).
--   **Age**: `> 89` becomes 90. 476 hospitalizations (437 patients) are under 18. The ETL guide drops them, but they are kept here; to exclude them, filter on `age_at_admission < 18` (H-6).
--   **Race and ethnicity**: eICU records one combined value. `Hispanic` sets ethnicity to Hispanic and race to Unknown; other values set race and leave ethnicity Unknown.
--   **Death**: only in-hospital deaths are recorded (the discharge time of a hospital stay ending in death).
--   **Vitals** are the nurse-charted values in `nurseCharting` (V-1). Admission height and weight come from the patient table, and charted body weights from the intake/output flowsheet; the patient table's discharge weight repeats the last charted weight and is not read (V-6). Exact duplicate rows are dropped (V-8). The unvalidated 5-minute monitor tables `vitalPeriodic` and `vitalAperiodic` can be added with `enabled: true` in `mappings/vitals.yaml`.
--   **Labs** take the value and unit as reported and convert them to the CLIF reference unit (L-3). eICU's own converted value is not used, because its conversions are inconsistent. `bicarbonate` is the chemistry value: blood-gas HCO3 is not read, and Total CO2 only when no blood gas was drawn at the same minute (L-6). Exact duplicate rows are dropped (L-13).
--   **Continuous medications** are the rates charted on the infusion flowsheet (`infusionDrug`), one row per charted rate (MC-1). Drug names map to categories by exact lists; unlisted names, boluses, epidurals, names with an empty unit "()" and unit labels whose doses are off by about 1000× are excluded (MC-2, MC-4, MC-7, MC-17, MC-18). The unit is the one in the drug name, and ml/hr rates stay ml/hr because eICU rarely records the concentration (MC-6, MC-11). A charted rate is `verify` and a zero or OFF rate is `stop`. Starts and dose changes are not derived (MC-9).
--   **Intermittent medications** are eICU pharmacy orders, because eICU has no administration record (MI-1, MI-2). Each row is a non-cancelled order of a CLIF intermittent drug at its start time, with `mar_action_category` = `other` and a `mar_action_name` saying whether it is an order, a PRN order or a dispensing-cabinet record (MI-13, MI-14). Drugs are identified by exact name or, where eICU suppressed the name, by HICL code (MI-4, MI-5, MI-12). Infusion orders, local routes (eye, topical, catheter lock) and catheter-clearance alteplase are excluded (MI-8, MI-9). Doses are as ordered, never converted (MI-10); combination products give one row per component (MI-11). There is one row per hospitalization, minute and category (MI-15).
--   **Respiratory support** has one row per hospitalization and minute at which a device, setting, observation, mode or airway was charted, with no forward-filling; clifpy's waterfall does that (RS-2). Device texts are mapped by exact, hand-reviewed lists (RS-4). eICU seldom charts the device for ventilated patients, so a minute with a set tidal volume, a pressure-control setting or an invasive mode and no device is IMV with `device_name` null: 68% of IMV rows (RS-8). The nurse field "O2 L/%" is read as a flow up to 15 and an FiO2 from 21 (RS-7). Tidal volumes charted in litres are converted to mL (RS-6). `tracheostomy` is set only where an airway is documented (RS-10). At hospitals 243, 244 and 245, "TV/kg IBW" holds the set tidal volume and "Exhaled MV" an exhaled tidal volume, so the first is read as `tidal_volume_set` and the second is not read (RS-13).
--   **Patient assessments** come from nurse charting, nursing assessments and the structured physical exam (PA-1). Sedation, pain and delirium scores take the scale or tool charted with them at the same minute (PA-3 … PA-5). Pain scores with no tool named, at 99 of the 112 hospitals, are read as NRS (PA-4). Physician-entered GCS from the physical exam is timed at entry and gives a GCS to 32,429 more hospitalizations; estimated GCS is excluded (PA-7). There is one row per hospitalization, minute and category (PA-9).
--   **Microbiology** comes from `microLab`, which only 22 hospitals filled (MB-2). Each culture row is one organism, or no growth, found at one collection time in one fluid category, with an `organism_id` that links its antibiotic results (MB-2, MB-3, MS-1). Only the collection time is known (MB-4). eICU's "Other" organism has no category, and "mixed flora" is `bacteria_other`, grouped as respiratory flora only in respiratory samples (MB-7). Urinary Legionella and pneumococcal results are antigen tests and are excluded (MB-8). Intermediate results count as `non_susceptible`, and conflicting results for one organism and antibiotic keep the most resistant (MS-3, MS-4). eICU has no PCR results, so `microbiology_nonculture` is not produced (MN-1).
--   **CRRT** records only that CVVHD or CVVH was documented, at the time of each treatment entry, typically a few entries over a day or two (CR-2, CR-6). eICU records no flows or fluid rates, so those columns are null (CR-4). Intermittent hemodialysis, peritoneal dialysis and arteriovenous CAVHD are not CRRT in CLIF. Fluid-removal-only ultrafiltration and SLED are not mapped, because they may not be SCUF or AVVH (CR-3, CR-5). CRRT charted only as intake/output volumes, in 70 hospitalizations without a treatment entry, is not converted, because no mode is recorded (CR-7). No row does not mean no CRRT.
--   **Position** comes from the nursing flowsheets, which only 14 of the 208 hospitals use, and from prone-positioning treatment entries at 27 hospitals (PO-1, PO-5). Head-of-bed elevation and bed settings are not body positions and are excluded (PO-2). `not_prone` appears only where a non-prone position was charted: no row does not mean "not prone" (PO-3).
--   **ECMO/MCS** records only that a device was documented: IABP, and a HeartMate II in one hospitalization. eICU records no pump settings, so `device_rate`, `sweep`, `flow` and `fdO2` are null, and Impella, LVAD and ECMO entries without a model or configuration are excluded (EC-2, EC-4).
--   **Code status** comes from the care plan's "Care Limitation" picklist, the only place eICU records it (CS-1). Each save of the picklist is one snapshot. Its category follows ordered rules, e.g. comfort measures → `AND`, and a limitation beats a Full therapy box left ticked (CS-3). Only changes are kept, timed at the save (CS-9, CS-11).
--   **Hospital diagnoses** are the ICD codes eCareManager attaches to diagnoses documented during the ICU stay; eICU has no billing codes (DX-1). Most diagnoses carry an ICD-9-CM and an ICD-10-CM code, and both are kept, so count diagnoses within one `diagnosis_code_format` (DX-5). 16% of documented diagnoses have no code and are not included (DX-2). A code is primary if any entry with it is marked Primary (DX-4). eICU's E87.0 (hypernatremia) on four hyponatremia diagnoses is corrected to E87.1 (DX-9).
--   **Mappings**: each table's source values and CLIF categories are in `mappings/<table>.yaml`, with references to the decision IDs in [DECISIONS.md](DECISIONS.md).
+- **Identifiers**: `patient_id` = `uniquepid`, `hospitalization_id` =
+  `patienthealthsystemstayid`. ADT rows come from the ICU unit stays
+  (`patientunitstayid`). The 1,211 zero-length unit stays are dropped (A-3), and
+  a unit stay that starts when the previous one ends, in the same unit type, is
+  merged into it (A-5). 71 hospitalizations whose only unit stay is zero-length
+  therefore have no ADT row, but they keep their rows in the other tables.
+- **Missing text**: eICU writes a missing text value as an empty string. Empty or
+  blank text is read as missing (G-8).
+- **ADT is ICU-only**: eICU records no ward, ED or operating-room stays.
+  Step-down unit stays (eICU's "stepdown/other", 12.6% of unit stays) remain ICU
+  rows of their unit (A-4). Most of them continue the previous stay in the same
+  unit type and are merged into it, as are transfers between two units of the
+  same type (A-5). Neuro ICU is `mixed_neuro_icu`, because 27% of its unit stays
+  are operative admissions (A-2).
+- **Age**: `> 89` becomes 90. 476 hospitalizations (437 patients) are under 18.
+  The ETL guide drops them, but they are kept here; to exclude them, filter on
+  `age_at_admission < 18` (H-6).
+- **Race and ethnicity**: eICU records one combined value. `Hispanic` sets
+  ethnicity to Hispanic and race to Unknown; other values set race and leave
+  ethnicity Unknown.
+- **Death**: only in-hospital deaths are recorded (the discharge time of a
+  hospital stay ending in death).
+- **Vitals** are the nurse-charted values in `nurseCharting` (V-1). Admission
+  height and weight come from the patient table, and charted body weights from
+  the intake/output flowsheet; the patient table's discharge weight repeats the
+  last charted weight and is not read (V-6). Exact duplicate rows are dropped
+  (V-8). The unvalidated 5-minute monitor tables `vitalPeriodic` and
+  `vitalAperiodic` can be added with `enabled: true` in `mappings/vitals.yaml`.
+- **Labs** take the value and unit as reported and convert them to the CLIF
+  reference unit (L-3). eICU's own converted value is not used, because its
+  conversions are inconsistent. `bicarbonate` is the chemistry value: blood-gas
+  HCO3 is not read, and Total CO2 only when no blood gas was drawn at the same
+  minute (L-6). Exact duplicate rows are dropped (L-13).
+- **Continuous medications** are the rates charted on the infusion flowsheet
+  (`infusionDrug`), one row per charted rate (MC-1). Drug names map to categories
+  by exact lists; unlisted names, boluses, epidurals, names with an empty unit
+  "()" and unit labels whose doses are off by about 1000× are excluded (MC-2,
+  MC-4, MC-7, MC-17, MC-18). The unit is the one in the drug name, and ml/hr
+  rates stay ml/hr because eICU rarely records the concentration (MC-6, MC-11). A
+  charted rate is `verify` and a zero or OFF rate is `stop`. Starts and dose
+  changes are not derived (MC-9).
+- **Intermittent medications** are eICU pharmacy orders, because eICU has no
+  administration record (MI-1, MI-2). Each row is a non-cancelled order of a CLIF
+  intermittent drug at its start time, with `mar_action_category` = `other` and a
+  `mar_action_name` saying whether it is an order, a PRN order or a
+  dispensing-cabinet record (MI-13, MI-14). Drugs are identified by exact name
+  or, where eICU suppressed the name, by HICL code (MI-4, MI-5, MI-12). Infusion
+  orders, local routes (eye, topical, catheter lock) and catheter-clearance
+  alteplase are excluded (MI-8, MI-9). Doses are as ordered, never converted
+  (MI-10); combination products give one row per component (MI-11). There is one
+  row per hospitalization, minute and category (MI-15).
+- **Respiratory support** has one row per hospitalization and minute at which a
+  device, setting, observation, mode or airway was charted, with no
+  forward-filling; clifpy's waterfall does that (RS-2). Device texts are mapped
+  by exact, hand-reviewed lists (RS-4). eICU seldom charts the device for
+  ventilated patients, so a minute with a set tidal volume, a pressure-control
+  setting or an invasive mode and no device is IMV with `device_name` null: 68%
+  of IMV rows (RS-8). The nurse field "O2 L/%" is read as a flow up to 15 and an
+  FiO2 from 21 (RS-7). Tidal volumes charted in litres are converted to mL
+  (RS-6). `tracheostomy` is set only where an airway is documented (RS-10). At
+  hospitals 243, 244 and 245, "TV/kg IBW" holds the set tidal volume and "Exhaled
+  MV" an exhaled tidal volume, so the first is read as `tidal_volume_set` and the
+  second is not read (RS-13).
+- **Patient assessments** come from nurse charting, nursing assessments and the
+  structured physical exam (PA-1). Sedation, pain and delirium scores take the
+  scale or tool charted with them at the same minute (PA-3 … PA-5). Pain scores
+  with no tool named, at 99 of the 112 hospitals, are read as NRS (PA-4).
+  Physician-entered GCS from the physical exam is timed at entry and gives a GCS
+  to 32,429 more hospitalizations; estimated GCS is excluded (PA-7). There is one
+  row per hospitalization, minute and category (PA-9).
+- **Microbiology** comes from `microLab`, which only 22 hospitals filled (MB-2).
+  Each culture row is one organism, or no growth, found at one collection time in
+  one fluid category, with an `organism_id` that links its antibiotic results
+  (MB-2, MB-3, MS-1). Only the collection time is known (MB-4). eICU's "Other"
+  organism has no category, and "mixed flora" is `bacteria_other`, grouped as
+  respiratory flora only in respiratory samples (MB-7). Urinary Legionella and
+  pneumococcal results are antigen tests and are excluded (MB-8). Intermediate
+  results count as `non_susceptible`, and conflicting results for one organism
+  and antibiotic keep the most resistant (MS-3, MS-4). eICU has no PCR results,
+  so `microbiology_nonculture` is not produced (MN-1).
+- **CRRT** records only that CVVHD or CVVH was documented, at the time of each
+  treatment entry, typically a few entries over a day or two (CR-2, CR-6). eICU
+  records no flows or fluid rates, so those columns are null (CR-4). Intermittent
+  hemodialysis, peritoneal dialysis and arteriovenous CAVHD are not CRRT in CLIF.
+  Fluid-removal-only ultrafiltration and SLED are not mapped, because they may
+  not be SCUF or AVVH (CR-3, CR-5). CRRT charted only as intake/output volumes,
+  in 70 hospitalizations without a treatment entry, is not converted, because no
+  mode is recorded (CR-7). No row does not mean no CRRT.
+- **Position** comes from the nursing flowsheets, which only 14 of the 208
+  hospitals use, and from prone-positioning treatment entries at 27 hospitals
+  (PO-1, PO-5). Head-of-bed elevation and bed settings are not body positions and
+  are excluded (PO-2). `not_prone` appears only where a non-prone position was
+  charted: no row does not mean "not prone" (PO-3).
+- **ECMO/MCS** records only that a device was documented: IABP, and a HeartMate
+  II in one hospitalization. eICU records no pump settings, so `device_rate`,
+  `sweep`, `flow` and `fdO2` are null, and Impella, LVAD and ECMO entries without
+  a model or configuration are excluded (EC-2, EC-4).
+- **Code status** comes from the care plan's "Care Limitation" picklist, the only
+  place eICU records it (CS-1). Each save of the picklist is one snapshot. Its
+  category follows ordered rules, e.g. comfort measures → `AND`, and a limitation
+  beats a Full therapy box left ticked (CS-3). Only changes are kept, timed at
+  the save (CS-9, CS-11).
+- **Hospital diagnoses** are the ICD codes eCareManager attaches to diagnoses
+  documented during the ICU stay; eICU has no billing codes (DX-1). Most
+  diagnoses carry an ICD-9-CM and an ICD-10-CM code, and both are kept, so count
+  diagnoses within one `diagnosis_code_format` (DX-5). 16% of documented
+  diagnoses have no code and are not included (DX-2). A code is primary if any
+  entry with it is marked Primary (DX-4). eICU's E87.0 (hypernatremia) on four
+  hyponatremia diagnoses is corrected to E87.1 (DX-9).
+- **Mappings**: each table's source values and CLIF categories are in
+  `mappings/<table>.yaml`, with references to the decision IDs in
+  [DECISIONS.md](DECISIONS.md).
 
 ## Project Layout
 
-``` text
+```text
 main.py                 CLI: prepare | run | validate
 config.yaml             paths, tables to build, time anchor and zone
 DECISIONS.md            every design and mapping choice, with rationale
@@ -183,36 +350,47 @@ output/                 CLIF tables (not committed)
 ## Adding a Table
 
 1.  Add `mappings/<table>.yaml` with the value maps the transformer uses.
-2.  Add `clif_etl/transformers/<table>.py`, a `BaseTransformer` subclass listing its eICU `sources`. Join `self.stays()` and convert offsets with `timeline.offset_to_dttm()`. Produce only CLIF 2.1 columns; missing ones are added as nulls. End with a sort on a unique key, or with `sort_all()` from `transformers/base.py` if rows can share a key, so that the row order does not depend on the engine (G-9). `sort_distinct()` sorts in the same way and also drops exact duplicate rows.
-3.  Register it in `TRANSFORMER_REGISTRY` in `clif_etl/pipeline.py` and enable it in `config.yaml`.
-4.  Add tests with a synthetic fixture, run the table on the full data, and check row counts and validation.
-5.  Record each choice you made in [DECISIONS.md](DECISIONS.md), and cite its ID in the YAML or code.
+2.  Add `clif_etl/transformers/<table>.py`, a `BaseTransformer` subclass listing
+    its eICU `sources`. Join `self.stays()` and convert offsets with
+    `timeline.offset_to_dttm()`. Produce only CLIF 2.1 columns; missing ones are
+    added as nulls. End with a sort on a unique key, or with `sort_all()` from
+    `transformers/base.py` if rows can share a key, so that the row order does
+    not depend on the engine (G-9). `sort_distinct()` sorts in the same way and
+    also drops exact duplicate rows.
+3.  Register it in `TRANSFORMER_REGISTRY` in `clif_etl/pipeline.py` and enable it
+    in `config.yaml`.
+4.  Add tests with a synthetic fixture, run the table on the full data, and check
+    row counts and validation.
+5.  Record each choice you made in [DECISIONS.md](DECISIONS.md), and cite its ID
+    in the YAML or code.
 
 ## Resources
 
--   [CLIF website and data dictionary](https://clif-icu.com/)
--   [clifpy](https://github.com/Common-Longitudinal-ICU-data-Format/clifpy), the source of the vendored 2.1 schemas
--   [eICU-CRD v2.0 on PhysioNet](https://physionet.org/content/eicu-crd/2.0/) and the [eICU documentation](https://eicu-crd.mit.edu/)
+- [CLIF website and data dictionary](https://clif-icu.com/)
+- [clifpy](https://github.com/Common-Longitudinal-ICU-data-Format/clifpy), the
+  source of the vendored 2.1 schemas
+- [eICU-CRD v2.0 on PhysioNet](https://physionet.org/content/eicu-crd/2.0/) and
+  the [eICU documentation](https://eicu-crd.mit.edu/)
 
 ## CLIF 2.1 Table Progress
 
-| \# | CLIF Table | Status | eICU Source |
-|---:|---|---|---|
-| 1 | `patient` | Implemented | patient |
-| 2 | `hospitalization` | Implemented | patient, apachePredVar |
-| 3 | `adt` | Implemented | patient, hospital |
-| 4 | `vitals` | Implemented | nurseCharting, patient, intakeOutput (vitalPeriodic, vitalAperiodic optional) |
-| 5 | `labs` | Implemented | lab |
-| 6 | `medication_admin_continuous` | Implemented | infusionDrug |
-| 7 | `medication_admin_intermittent` | Implemented (orders) | medication |
-| 8 | `respiratory_support` | Implemented | respiratoryCharting, nurseCharting, lab, respiratoryCare, patient |
-| 9 | `patient_assessments` | Implemented | nurseCharting, nurseAssessment, respiratoryCharting, physicalExam |
-| 10 | `code_status` | Implemented | carePlanGeneral |
-| 11 | `hospital_diagnosis` | Implemented | diagnosis |
-| 12 | `microbiology_culture` | Implemented | microLab |
-| 13 | `microbiology_susceptibility` | Implemented | microLab |
-| 14 | `microbiology_nonculture` | Not available | eICU has no PCR results for the three CLIF organisms (MN-1) |
-| 15 | `crrt_therapy` | Implemented (mode only) | treatment |
-| 16 | `position` | Implemented | nurseCare, respiratoryCharting, treatment |
-| 17 | `ecmo_mcs` | Implemented (presence only) | treatment, note, nurseAssessment |
-| 18 | `patient_procedures` | Not available | eICU has no procedure codes (PP-1) |
+|  \# | CLIF Table                      | Status                      | eICU Source                                                                   |
+| --: | ------------------------------- | --------------------------- | ----------------------------------------------------------------------------- |
+|   1 | `patient`                       | Implemented                 | patient                                                                       |
+|   2 | `hospitalization`               | Implemented                 | patient, apachePredVar                                                        |
+|   3 | `adt`                           | Implemented                 | patient, hospital                                                             |
+|   4 | `vitals`                        | Implemented                 | nurseCharting, patient, intakeOutput (vitalPeriodic, vitalAperiodic optional) |
+|   5 | `labs`                          | Implemented                 | lab                                                                           |
+|   6 | `medication_admin_continuous`   | Implemented                 | infusionDrug                                                                  |
+|   7 | `medication_admin_intermittent` | Implemented (orders)        | medication                                                                    |
+|   8 | `respiratory_support`           | Implemented                 | respiratoryCharting, nurseCharting, lab, respiratoryCare, patient             |
+|   9 | `patient_assessments`           | Implemented                 | nurseCharting, nurseAssessment, respiratoryCharting, physicalExam             |
+|  10 | `code_status`                   | Implemented                 | carePlanGeneral                                                               |
+|  11 | `hospital_diagnosis`            | Implemented                 | diagnosis                                                                     |
+|  12 | `microbiology_culture`          | Implemented                 | microLab                                                                      |
+|  13 | `microbiology_susceptibility`   | Implemented                 | microLab                                                                      |
+|  14 | `microbiology_nonculture`       | Not available               | eICU has no PCR results for the three CLIF organisms (MN-1)                   |
+|  15 | `crrt_therapy`                  | Implemented (mode only)     | treatment                                                                     |
+|  16 | `position`                      | Implemented                 | nurseCare, respiratoryCharting, treatment                                     |
+|  17 | `ecmo_mcs`                      | Implemented (presence only) | treatment, note, nurseAssessment                                              |
+|  18 | `patient_procedures`            | Not available               | eICU has no procedure codes (PP-1)                                            |

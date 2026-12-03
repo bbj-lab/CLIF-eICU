@@ -133,10 +133,10 @@ columns:
     required: true
     is_category_column: true
     is_group_column: false
-    permissible_values: 
-     - im
-     - iv
-     - inhaled
+    permissible_values:
+      - im
+      - iv
+      - inhaled
   - name: med_dose
     data_type: DOUBLE
     required: true
@@ -157,23 +157,22 @@ columns:
     required: true
     is_category_column: true
     is_group_column: false
-    permissible_values: 
-    - dose_change
-    - going
-    - start
-    - stop
-    - verify 
-    - other
+    permissible_values:
+      - dose_change
+      - going
+      - start
+      - stop
+      - verify
+      - other
   - name: mar_action_group
     data_type: VARCHAR
     required: true
     is_category_column: false
     is_group_column: true
-    permissible_values: 
-    - administered
-    - not_administered
-    - other
-  
+    permissible_values:
+      - administered
+      - not_administered
+      - other
 
 required_columns:
   - hospitalization_id
@@ -192,7 +191,7 @@ category_columns:
   - med_route_category
   - mar_action_category
 
-group_columns: 
+group_columns:
   - mar_action_group
 
 # Values may be a single group name or a list of permissible groups —

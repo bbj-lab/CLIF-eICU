@@ -18,215 +18,275 @@
 
 assessments:
   # ── Glasgow coma scale (PA-2) ────────────────────────────────────────────────────────────────────────────
-  - table: nurseCharting                     # 3,248,821 rows at 201 hospitals
+  - table: nurseCharting # 3,248,821 rows at 201 hospitals
     label: Glasgow coma score
     name: GCS Total
     category: gcs_total
     values:
-      number: true                           # 3-15; total = eyes + motor + verbal at 2,634,998 of 2,635,000 minutes
-      categorical: {Unable to score due to medication: Unable to score due to medication}   # 78,564
+      number: true # 3-15; total = eyes + motor + verbal at 2,634,998 of 2,635,000 minutes
+      categorical: { Unable to score due to medication: Unable to score due to medication } # 78,564
       # Not read: empty 529.
-  - table: nurseCharting                     # 250,560 rows at 22 hospitals; the total of the "Best ..." responses
+  - table: nurseCharting # 250,560 rows at 22 hospitals; the total of the "Best ..." responses
     label: Score (Glasgow Coma Scale)
     name: Value
     category: gcs_total
-    values: {number: true}
-  - table: physicalExam                      # 76,571 rows
+    values: { number: true }
+  - table: physicalExam # 76,571 rows
     label: notes/Progress Notes/Physical Exam/Physical Exam/Neurologic/GCS
     category: gcs_total
-    values: {number: true}
-  - table: physicalExam                      # 289,722 rows; "scored" (269,464) is not a result
+    values: { number: true }
+  - table: physicalExam # 289,722 rows; "scored" (269,464) is not a result
     label: notes/Progress Notes/Physical Exam/Physical Exam/Neurologic/GCS/Score
     category: gcs_total
     values:
-      categorical: {unable to score due to meds: Unable to score due to medication}         # 13,326
+      categorical: { unable to score due to meds: Unable to score due to medication } # 13,326
 
-  - table: nurseCharting                     # 2,753,109 rows
+  - table: nurseCharting # 2,753,109 rows
     label: Glasgow coma score
     name: Eyes
     category: gcs_eye
-    values: {number: true}                   # 1-4; empty 88,274 not read
-  - table: nurseCharting                     # 250,077 rows at 17 hospitals; with "Motor Response" and "Verbal
-    label: Eye Opening                       # Response" they sum to the GCS total at 212,971 of 212,974 minutes
+    values: { number: true } # 1-4; empty 88,274 not read
+  - table: nurseCharting # 250,077 rows at 17 hospitals; with "Motor Response" and "Verbal
+    label: Eye Opening # Response" they sum to the GCS total at 212,971 of 212,974 minutes
     name: Value
     category: gcs_eye
-    values: {number: true}
-  - table: nurseCharting                     # 366,553 rows at 26 hospitals
+    values: { number: true }
+  - table: nurseCharting # 366,553 rows at 26 hospitals
     label: Best Eye Response
     name: Value
     category: gcs_eye
     values:
-      map: {"4-->(E4) spontaneous": 4, "4": 4, "3-->(E3) to speech": 3, "3": 3, "1-->(E1) none": 1,
-            "2-->(E2) to pain": 2, "1": 1, "2": 2}
-  - table: physicalExam                      # 241,371 rows
+      map:
+        {
+          "4-->(E4) spontaneous": 4,
+          "4": 4,
+          "3-->(E3) to speech": 3,
+          "3": 3,
+          "1-->(E1) none": 1,
+          "2-->(E2) to pain": 2,
+          "1": 1,
+          "2": 2,
+        }
+  - table: physicalExam # 241,371 rows
     label: notes/Progress Notes/Physical Exam/Physical Exam/Neurologic/GCS/Eyes Score
     category: gcs_eye
-    values: {number: true}
+    values: { number: true }
 
-  - table: nurseCharting                     # 2,750,386 rows
+  - table: nurseCharting # 2,750,386 rows
     label: Glasgow coma score
     name: Motor
     category: gcs_motor
-    values: {number: true}                   # 1-6; empty 88,156 not read
-  - table: nurseCharting                     # 213,325 rows
+    values: { number: true } # 1-6; empty 88,156 not read
+  - table: nurseCharting # 213,325 rows
     label: Motor Response
     name: Value
     category: gcs_motor
-    values: {number: true}
-  - table: nurseCharting                     # 420,119 rows
+    values: { number: true }
+  - table: nurseCharting # 420,119 rows
     label: Best Motor Response
     name: Value
     category: gcs_motor
     values:
-      map: {"6-->(M6) obeys commands": 6, "6": 6, "5-->(M5) localizes pain": 5, "4-->(M4) withdraws from pain": 4,
-            "5": 5, Obeys simple commands: 6, "1-->(M1) none": 1, "4": 4, "1": 1, "2-->(M2) extension to pain": 2,
-            "3-->(M3) flexion to pain": 3, "2": 2, Localizes to noxious stimuli: 5, "3": 3, Withdraws: 4,
-            Flaccid: 1, Abnormal extension: 2, Abnormal flexion: 3}
-  - table: physicalExam                      # 241,370 rows
+      map:
+        {
+          "6-->(M6) obeys commands": 6,
+          "6": 6,
+          "5-->(M5) localizes pain": 5,
+          "4-->(M4) withdraws from pain": 4,
+          "5": 5,
+          Obeys simple commands: 6,
+          "1-->(M1) none": 1,
+          "4": 4,
+          "1": 1,
+          "2-->(M2) extension to pain": 2,
+          "3-->(M3) flexion to pain": 3,
+          "2": 2,
+          Localizes to noxious stimuli: 5,
+          "3": 3,
+          Withdraws: 4,
+          Flaccid: 1,
+          Abnormal extension: 2,
+          Abnormal flexion: 3,
+        }
+  - table: physicalExam # 241,370 rows
     label: notes/Progress Notes/Physical Exam/Physical Exam/Neurologic/GCS/Motor Score
     category: gcs_motor
-    values: {number: true}
+    values: { number: true }
 
-  - table: nurseCharting                     # 2,745,419 rows
+  - table: nurseCharting # 2,745,419 rows
     label: Glasgow coma score
     name: Verbal
     category: gcs_verbal
-    values: {number: true}                   # 1-5; empty 107,082 not read
-  - table: nurseCharting                     # 213,293 rows
+    values: { number: true } # 1-5; empty 107,082 not read
+  - table: nurseCharting # 213,293 rows
     label: Verbal Response
     name: Value
     category: gcs_verbal
-    values: {number: true}
-  - table: nurseCharting                     # 419,834 rows
+    values: { number: true }
+  - table: nurseCharting # 419,834 rows
     label: Best Verbal Response
     name: Value
     category: gcs_verbal
     values:
-      map: {"5-->(V5) oriented": 5, "1-->(V1) none": 1, "5": 5, "1": 1, "4-->(V4) confused": 4, "4": 4,
-            Oriented: 5, "2-->(V2) incomprehensible speech": 2, "2": 2, "3": 3, "3-->(V3) inappropriate words": 3,
-            Confused: 4, None: 1, Incomprehensible sounds: 2, Inappropriate words: 3}
-      categorical: {Trached or intubated: Trached or intubated}                              # 3,443
+      map:
+        {
+          "5-->(V5) oriented": 5,
+          "1-->(V1) none": 1,
+          "5": 5,
+          "1": 1,
+          "4-->(V4) confused": 4,
+          "4": 4,
+          Oriented: 5,
+          "2-->(V2) incomprehensible speech": 2,
+          "2": 2,
+          "3": 3,
+          "3-->(V3) inappropriate words": 3,
+          Confused: 4,
+          None: 1,
+          Incomprehensible sounds: 2,
+          Inappropriate words: 3,
+        }
+      categorical: { Trached or intubated: Trached or intubated } # 3,443
       # Not read (PA-2): "Orientation/ability to communicate questionable" 575, "Clearly oriented/can indicate
       # needs" 342 and "Clearly unresponsive" 334, which are not GCS verbal responses.
-  - table: physicalExam                      # 241,365 rows
+  - table: physicalExam # 241,365 rows
     label: notes/Progress Notes/Physical Exam/Physical Exam/Neurologic/GCS/Verbal Score
     category: gcs_verbal
-    values: {number: true}
+    values: { number: true }
 
   # ── Sedation (PA-3) ──────────────────────────────────────────────────────────────────────────────────────
-  - table: nurseCharting                     # 1,450,629 rows at 73 hospitals
+  - table: nurseCharting # 1,450,629 rows at 73 hospitals
     label: Sedation Scale/Score/Goal
     name: Sedation Score
-    scale: {label: Sedation Scale/Score/Goal, name: Sedation Scale}   # charted with every score but 1
+    scale: { label: Sedation Scale/Score/Goal, name: Sedation Scale } # charted with every score but 1
     by_scale:
-      RASS: {category: RASS, values: {number: true}}                  # 1,377,665; -5 to +4
-      SAS: {category: SAS, values: {number: true}}                    # 51,827; 1-7
+      RASS: { category: RASS, values: { number: true } } # 1,377,665; -5 to +4
+      SAS: { category: SAS, values: { number: true } } # 51,827; 1-7
       # Not read: MAAS 14,682 and Ramsay 6,454 (no CLIF category); no scale 1.
-  - table: nurseCharting                     # 344,272 rows at 6 hospitals
+  - table: nurseCharting # 344,272 rows at 6 hospitals
     label: RASS
     name: Value
     category: RASS
-    values: {number: true}
-  - table: nurseCharting                     # 264,608 rows at 13 hospitals: -5 to +4, the RASS range (PA-3)
+    values: { number: true }
+  - table: nurseCharting # 264,608 rows at 13 hospitals: -5 to +4, the RASS range (PA-3)
     label: SEDATION SCORE
     name: Value
     category: RASS
-    values: {number: true}
-  - table: respiratoryCharting               # 2,112 rows: RASS at a wake-up assessment
+    values: { number: true }
+  - table: respiratoryCharting # 2,112 rows: RASS at a wake-up assessment
     label: WUA Patient Response/RASS Score
     category: RASS
-    values: {number: true}
+    values: { number: true }
 
   # ── Pain (PA-4) ──────────────────────────────────────────────────────────────────────────────────────────
-  - table: nurseCharting                     # 2,410,507 rows at 112 hospitals
+  - table: nurseCharting # 2,410,507 rows at 112 hospitals
     label: Pain Score/Goal
     name: Pain Score
-    scale: {label: Pain Assessment, name: Value}   # the tool, charted at 13 hospitals
+    scale: { label: Pain Assessment, name: Value } # the tool, charted at 13 hospitals
     by_scale:
-      "0-10": {category: NRS, values: &pain {number: true, exclude: ["-1"]}}   # 122,815
-      CPOT - Adult Critical Care: {category: cpot_total, values: *pain}      # 69,807
-      Adult Nonverbal: {category: NVPS, values: *pain}                       # 775
-      missing: {category: NRS, values: *pain}                                # 1,868,666: no tool charted
-      WDL: {category: NRS, values: *pain}                                    # 173,416: no tool named
-      X: {category: NRS, values: *pain}                                      # 166,215
-      X.: {category: NRS, values: *pain}                                     # 3,170
-      Selected Assessment: {category: NRS, values: *pain}                    # 5,167
+      "0-10": { category: NRS, values: &pain { number: true, exclude: ["-1"] } } # 122,815
+      CPOT - Adult Critical Care: { category: cpot_total, values: *pain } # 69,807
+      Adult Nonverbal: { category: NVPS, values: *pain } # 775
+      missing: { category: NRS, values: *pain } # 1,868,666: no tool charted
+      WDL: { category: NRS, values: *pain } # 173,416: no tool named
+      X: { category: NRS, values: *pain } # 166,215
+      X.: { category: NRS, values: *pain } # 3,170
+      Selected Assessment: { category: NRS, values: *pain } # 5,167
       # Not read: Faces 402, FLACC 72 and NIPS 2 (no CLIF category). Excluded: -1, 20,514 rows at one
       # hospital, where it is 24% of pain scores; it is a code, not a score.
 
   # ── Delirium (PA-5) ──────────────────────────────────────────────────────────────────────────────────────
-  - table: nurseCharting                     # 287,899 rows at 56 hospitals
+  - table: nurseCharting # 287,899 rows at 56 hospitals
     label: Delirium Scale/Score
     name: Delirium Score
-    scale: {label: Delirium Scale/Score, name: Delirium Scale}
+    scale: { label: Delirium Scale/Score, name: Delirium Scale }
     by_scale:
       CAM-ICU:
         category: cam_total
         values:
-          categorical: {"Yes": Positive, "YES": Positive, "No": Negative, "NO": Negative}   # 34,061; 205,306
+          categorical: { "Yes": Positive, "YES": Positive, "No": Negative, "NO": Negative } # 34,061; 205,306
           # Not read: N/A 30,806, which is no result.
-      ICDSC: {category: icsdc_total, values: {number: true}}          # 17,251; 0-8
+      ICDSC: { category: icsdc_total, values: { number: true } } # 17,251; 0-8
       # Not read: no scale charted, 475.
 
   # ── Nursing risk and neuromuscular blockade (PA-6) ───────────────────────────────────────────────────────
-  - table: nurseAssessment                   # 154,612 rows at the nursing-assessment hospitals
+  - table: nurseAssessment # 154,612 rows at the nursing-assessment hospitals
     label: Braden Scale
     name: Braden Score Total
     category: braden_total
     values:
-      number: true                           # 6-23; equals the sum of the six items at all 154,071 complete forms
-      exclude: ["0"]                         # 541: no item charted
+      number: true # 6-23; equals the sum of the six items at all 154,071 complete forms
+      exclude: ["0"] # 541: no item charted
   - table: nurseAssessment
     label: Braden Scale
     name: Sensory Perception
     category: braden_sensory
     values:
-      map: {"1. completely limited": 1, "2. very limited": 2, "3. slightly limited": 3, "4. no impairment": 4}
+      map:
+        {
+          "1. completely limited": 1,
+          "2. very limited": 2,
+          "3. slightly limited": 3,
+          "4. no impairment": 4,
+        }
   - table: nurseAssessment
     label: Braden Scale
     name: Moisture
     category: braden_moisture
     values:
-      map: {"1. constantly moist": 1, "2. very moist": 2, "3. occasionally moist": 3, "4. rarely moist": 4}
+      map:
+        {
+          "1. constantly moist": 1,
+          "2. very moist": 2,
+          "3. occasionally moist": 3,
+          "4. rarely moist": 4,
+        }
   - table: nurseAssessment
     label: Braden Scale
     name: Activity
     category: braden_activity
     values:
-      map: {"1. bedfast": 1, "2. chairfast": 2, "3. walks occasionally": 3, "4. walks frequently": 4}
+      map:
+        { "1. bedfast": 1, "2. chairfast": 2, "3. walks occasionally": 3, "4. walks frequently": 4 }
   - table: nurseAssessment
     label: Braden Scale
     name: Mobility
     category: braden_mobility
     values:
-      map: {"1. completely immobile": 1, "2. very limited": 2, "3. slightly limited": 3, "4. no limitations": 4}
+      map:
+        {
+          "1. completely immobile": 1,
+          "2. very limited": 2,
+          "3. slightly limited": 3,
+          "4. no limitations": 4,
+        }
   - table: nurseAssessment
     label: Braden Scale
     name: Nutrition
     category: braden_nutrition
     values:
-      map: {"1. very poor": 1, "2. probably inadequate": 2, "3. adequate": 3, "4. excellent": 4}
+      map: { "1. very poor": 1, "2. probably inadequate": 2, "3. adequate": 3, "4. excellent": 4 }
   - table: nurseAssessment
     label: Braden Scale
     name: Friction & Shear
     category: braden_friction
     values:
-      map: {"1. problem": 1, "2. potential problem": 2, "3. no apparent problem": 3}
+      map: { "1. problem": 1, "2. potential problem": 2, "3. no apparent problem": 3 }
     # Not read: Pressure Sore Risk, a band of the total.
-  - table: nurseAssessment                   # 132,908 rows
+  - table: nurseAssessment # 132,908 rows
     label: Morse Fall Risk
     name: Morse Fall Risk Total
     category: Morse Fall Scale
-    values: {number: true}                   # 0-125
+    values: { number: true } # 0-125
     # Not read: the six items and the risk band (no CLIF categories).
-  - table: nurseAssessment                   # 1,283 rows
+  - table: nurseAssessment # 1,283 rows
     label: Train of Four
     name: Number of Twitches
     category: TOF
     values:
-      map: {"0/4": 0, "1/4": 1, "2/4": 2, "3/4": 3, "4/4": 4}
+      map: { "0/4": 0, "1/4": 1, "2/4": 2, "3/4": 3, "4/4": 4 }
     # Not read: stimulus location, milliamps and supramaximal current.
 
-estimated_exams:            # physicalExam GCS estimated rather than observed: no GCS item of the exam is read (PA-7)
+estimated_exams: # physicalExam GCS estimated rather than observed: no GCS item of the exam is read (PA-7)
   label: notes/Progress Notes/Physical Exam/Physical Exam/Neurologic/GCS/Score
-  values: [estimated due to meds]   # 6,930 exams
+  values: [estimated due to meds] # 6,930 exams

@@ -1,60 +1,60 @@
 # CLIF microbiology_susceptibility <- eICU v2.0 `microLab` rows that name an antibiotic. See DECISIONS.md
 # (MS-1 ... MS-6). Rows link to microbiology_culture through organism_id, built from the same rows (MS-1).
 
-antimicrobials:   # antibiotic -> antimicrobial_category (MS-2); an unlisted antibiotic is an error
-  levofloxacin: levofloxacin                                    # 647 rows
-  gentamicin: gentamicin                                        # 547
-  ciprofloxacin: ciprofloxacin                                  # 519
-  "trimethoprim/sulfamethoxazole": trimethoprim_sulfamethoxazole  # 467
-  tobramycin: tobramycin                                        # 353
-  vancomycin: vancomycin                                        # 343
-  ceftriaxone: ceftriaxone                                      # 334
-  cefazolin: cefazolin                                          # 276
-  ampicillin: ampicillin                                        # 272
-  "piperacillin/tazobactam": piperacillin_tazobactam            # 267
-  cefepime: cefepime                                            # 261
-  erythromycin: erythromycin                                    # 258
-  "ampicillin/sulbactam": ampicillin_sulbactam                  # 243
-  tetracycline: tetracycline                                    # 224
-  ceftazidime: ceftazidime                                      # 223
-  clindamycin: clindamycin                                      # 214
-  aztreonam: aztreonam                                          # 214
-  oxacillin: oxacillin                                          # 212
-  meropenam: meropenem                                          # 153, misspelt in eICU
-  amikacin: amikacin                                            # 126
-  nitrofurantoin: nitrofurantoin                                # 125
-  "penicillin G": penicillin                                    # 117; CLIF lists "Pen G" here
-  ertapenem: ertapenem                                          # 114
-  "amoxicillin/clavulonic acid": amoxicillin_clavulanate        # 108
-  linezolid: linezolid                                          # 101
-  "imipenem/cilastatin": imipenem                               # 101; cilastatin is not an antimicrobial
-  cefuroxime: cefuroxime                                        # 97
-  cefoxitin: cefoxitin                                          # 92
-  rifampin: rifampin                                            # 45
-  azithromycin: azithromycin                                    # 38
-  clarithromycin: clarithromycin                                # 34
-  tigecycline: tigecycline                                      # 23
-  chloramphenicol: chloramphenicol                              # 18
-  cefotaxime: cefotaxime                                        # 17
-  moxifloxacin: moxifloxacin                                    # 16
-  cefotetan: cefotetan                                          # 14
-  ceftizoxime: ceftizoxime                                      # 12
-  amoxicillin: amoxicillin                                      # 11
-  "ticarcillin/clavulonic acid": ticarcillin_clavulanate        # 8
-  streptomycin: streptomycin                                    # 6
-  piperacillin: piperacillin                                    # 5
-  cefpodoxime: cefpodoxime                                      # 2
-  norfloxacin: norfloxacin                                      # 2
-  ticarcillin: ticarcillin                                      # 1
-  cefmetazole: cefmetazole                                      # 1
+antimicrobials: # antibiotic -> antimicrobial_category (MS-2); an unlisted antibiotic is an error
+  levofloxacin: levofloxacin # 647 rows
+  gentamicin: gentamicin # 547
+  ciprofloxacin: ciprofloxacin # 519
+  "trimethoprim/sulfamethoxazole": trimethoprim_sulfamethoxazole # 467
+  tobramycin: tobramycin # 353
+  vancomycin: vancomycin # 343
+  ceftriaxone: ceftriaxone # 334
+  cefazolin: cefazolin # 276
+  ampicillin: ampicillin # 272
+  "piperacillin/tazobactam": piperacillin_tazobactam # 267
+  cefepime: cefepime # 261
+  erythromycin: erythromycin # 258
+  "ampicillin/sulbactam": ampicillin_sulbactam # 243
+  tetracycline: tetracycline # 224
+  ceftazidime: ceftazidime # 223
+  clindamycin: clindamycin # 214
+  aztreonam: aztreonam # 214
+  oxacillin: oxacillin # 212
+  meropenam: meropenem # 153, misspelt in eICU
+  amikacin: amikacin # 126
+  nitrofurantoin: nitrofurantoin # 125
+  "penicillin G": penicillin # 117; CLIF lists "Pen G" here
+  ertapenem: ertapenem # 114
+  "amoxicillin/clavulonic acid": amoxicillin_clavulanate # 108
+  linezolid: linezolid # 101
+  "imipenem/cilastatin": imipenem # 101; cilastatin is not an antimicrobial
+  cefuroxime: cefuroxime # 97
+  cefoxitin: cefoxitin # 92
+  rifampin: rifampin # 45
+  azithromycin: azithromycin # 38
+  clarithromycin: clarithromycin # 34
+  tigecycline: tigecycline # 23
+  chloramphenicol: chloramphenicol # 18
+  cefotaxime: cefotaxime # 17
+  moxifloxacin: moxifloxacin # 16
+  cefotetan: cefotetan # 14
+  ceftizoxime: ceftizoxime # 12
+  amoxicillin: amoxicillin # 11
+  "ticarcillin/clavulonic acid": ticarcillin_clavulanate # 8
+  streptomycin: streptomycin # 6
+  piperacillin: piperacillin # 5
+  cefpodoxime: cefpodoxime # 2
+  norfloxacin: norfloxacin # 2
+  ticarcillin: ticarcillin # 1
+  cefmetazole: cefmetazole # 1
 
-not_read: [Other]   # 584 rows: the antibiotic is not named (MS-2)
+not_read: [Other] # 584 rows: the antibiotic is not named (MS-2)
 
-susceptibility:   # sensitivitylevel -> susceptibility_category (MS-3)
-  Sensitive: susceptible        # 6,005 rows
-  Resistant: non_susceptible    # 1,651
+susceptibility: # sensitivitylevel -> susceptibility_category (MS-3)
+  Sensitive: susceptible # 6,005 rows
+  Resistant: non_susceptible # 1,651
   Intermediate: non_susceptible # 180; CLIF 2.1 has no intermediate category
-  missing: NA                   # no result; in eICU only 9 rows of the antibiotic "Other", which are not read
+  missing: NA # no result; in eICU only 9 rows of the antibiotic "Other", which are not read
 
 # Several results for one organism_id and antimicrobial_category: the first category listed wins (MS-4)
 precedence: [non_susceptible, indeterminate, susceptible, NA]

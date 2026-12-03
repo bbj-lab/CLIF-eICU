@@ -15,8 +15,8 @@ labels:
   order: "eICU order start (administration not recorded)"
   prn_order: "eICU PRN order start (administration not recorded)"
   dispensing: "eICU dispensing record (administration not recorded)"
-mar_action_category: other   # MI-2: eICU records no administration action
-mar_action_group: other      # MI-2
+mar_action_category: other # MI-2: eICU records no administration action
+mar_action_group: other # MI-2
 
 # CLIF 2.1.1 mCIDE med_category -> med_group, fixed by the vocabulary (MI-6). The 2.1 schema has no
 # category-to-group mapping, so this is the only source; all 165 categories are listed.
@@ -568,7 +568,7 @@ drug_names:
 
 # Names that match a CLIF drug but are not doses of it (MI-4).
 excluded_drug_names:
-  - "VANCOMYCIN CONSULT TO PHARMACY"   # a pharmacy dosing consult, not a dose (2,056 rows)
+  - "VANCOMYCIN CONSULT TO PHARMACY" # a pharmacy dosing consult, not a dose (2,056 rows)
 
 # drughiclseqno -> med_category, used only for rows whose drugname is null (MI-5). Accepted codes: the
 # category most often named for the code is named at >= 2 hospitals and by >= 90% of the hospitals that
@@ -707,46 +707,46 @@ hicl_other_tables:
 combinations:
   tablet_units: [tab]
   strengths:
-    "ACETAMIN/HYDROCODON 325MG/5MG": {acetaminophen: 325}
-    "acetaminophen-oxyCODONE 325 mg-5 mg oral tablet": {acetaminophen: 325, oxycodone: 5}
-    "HYDROCODONE 5 MG-ACETAMINOPHEN 325 MG TABLET": {acetaminophen: 325}
-    "HYDROCODONE-ACETAMINOPHEN 10-325 MG PO TABS": {acetaminophen: 325}
-    "HYDROCODONE-ACETAMINOPHEN 5-325 MG PO TABS": {acetaminophen: 325}
-    "HYDROCODONE/APAP 5MG/325MG": {acetaminophen: 325}
-    "Norco 5 mg-325 mg": {acetaminophen: 325}
-    "NORCO 5/325 TAB": {acetaminophen: 325}
-    "OXYCODONE-ACETAMIN 5-325 MG": {acetaminophen: 325, oxycodone: 5}
-    "OXYCODONE-ACETAMINOPHEN 5-325 MG PO TABS": {acetaminophen: 325, oxycodone: 5}
-    "oxycodone-acetaminophen 5-325 mg po tabs": {acetaminophen: 325, oxycodone: 5}
-    "OXYCODONE/APAP 5MG/325MG": {acetaminophen: 325, oxycodone: 5}
-    "PERCOCET 5/325 TAB": {acetaminophen: 325, oxycodone: 5}
-    "PERCOCET 5MG/325MG": {acetaminophen: 325, oxycodone: 5}
+    "ACETAMIN/HYDROCODON 325MG/5MG": { acetaminophen: 325 }
+    "acetaminophen-oxyCODONE 325 mg-5 mg oral tablet": { acetaminophen: 325, oxycodone: 5 }
+    "HYDROCODONE 5 MG-ACETAMINOPHEN 325 MG TABLET": { acetaminophen: 325 }
+    "HYDROCODONE-ACETAMINOPHEN 10-325 MG PO TABS": { acetaminophen: 325 }
+    "HYDROCODONE-ACETAMINOPHEN 5-325 MG PO TABS": { acetaminophen: 325 }
+    "HYDROCODONE/APAP 5MG/325MG": { acetaminophen: 325 }
+    "Norco 5 mg-325 mg": { acetaminophen: 325 }
+    "NORCO 5/325 TAB": { acetaminophen: 325 }
+    "OXYCODONE-ACETAMIN 5-325 MG": { acetaminophen: 325, oxycodone: 5 }
+    "OXYCODONE-ACETAMINOPHEN 5-325 MG PO TABS": { acetaminophen: 325, oxycodone: 5 }
+    "oxycodone-acetaminophen 5-325 mg po tabs": { acetaminophen: 325, oxycodone: 5 }
+    "OXYCODONE/APAP 5MG/325MG": { acetaminophen: 325, oxycodone: 5 }
+    "PERCOCET 5/325 TAB": { acetaminophen: 325, oxycodone: 5 }
+    "PERCOCET 5MG/325MG": { acetaminophen: 325, oxycodone: 5 }
   no_strength_names:
     - "HYDROcodone-acetaminophen"
     - "NORCO"
     - "PERCOCET"
     - "oxyCODONE-acetaminophen"
-  hicl: [345, 366, 418, 1713, 1717, 1730, 1741, 1807, 1854, 1855, 22880]   # nameless combination products: hydrocodone/APAP, oxycodone/APAP, promethazine/codeine, promethazine/dextromethorphan, promethazine/phenylephrine, butalbital/APAP/caffeine/codeine, APAP/codeine, aspirin/APAP/caffeine, butalbital/APAP/caffeine, APAP/caffeine, tramadol/APAP
+  hicl: [345, 366, 418, 1713, 1717, 1730, 1741, 1807, 1854, 1855, 22880] # nameless combination products: hydrocodone/APAP, oxycodone/APAP, promethazine/codeine, promethazine/dextromethorphan, promethazine/phenylephrine, butalbital/APAP/caffeine/codeine, APAP/codeine, aspirin/APAP/caffeine, butalbital/APAP/caffeine, APAP/caffeine, tramadol/APAP
 
 # Orders that belong to medication_admin_continuous and are excluded here (MI-9): a rate dose unit
 # (dose_units value `rate`), a route of class `continuous`, one of these frequencies, or a
 # ready-to-infuse container of a drug CLIF also lists as continuous.
 continuous:
   frequencies:
-    - "continuous"   # 29,122
-    - "titrate"   # 15,717
-    - "titrated"   # 4,123
-    - "cont inf"   # 2,897
-    - "continuous indef"   # 2,322
-    - "drip"   # 1,719
-    - "titrated/see admin instructions"   # 1,433
-    - "titrate: for dose(s)"   # 782
-    - "continuous prn"   # 622
-    - "infuse"   # 464
-    - "continuos"   # 50
-    - "post-proc continuous"   # 12
-    - "pre-proc continuous"   # 2
-    - "prn-titrate"   # 1
+    - "continuous" # 29,122
+    - "titrate" # 15,717
+    - "titrated" # 4,123
+    - "cont inf" # 2,897
+    - "continuous indef" # 2,322
+    - "drip" # 1,719
+    - "titrated/see admin instructions" # 1,433
+    - "titrate: for dose(s)" # 782
+    - "continuous prn" # 622
+    - "infuse" # 464
+    - "continuos" # 50
+    - "post-proc continuous" # 12
+    - "pre-proc continuous" # 2
+    - "prn-titrate" # 1
   drug_names:
     - "100 ML  -  PROPOFOL 10 MG/ML IV EMUL"
     - "100 ML VIAL : PROPOFOL 10 MG/ML IV EMUL"
@@ -761,15 +761,15 @@ continuous:
     - "PROPOFOL IV EMULSION 1,000 MG/100 ML VIAL"
     - "fentaNYL 1000 MCG IN 100 ML NS"
     - "fentaNYL 2000 mcg in D5W 100 mL INFUSION Final Conc = 20 mcg/mL"
-  hicl: [6342, 22724, 24523]   # nameless rows; named rows are infusion bags (6342: morphine in D5W)
+  hicl: [6342, 22724, 24523] # nameless rows; named rows are infusion bags (6342: morphine in D5W)
   # A dose above clifpy's maximum intermittent dose (outlier_config.yaml, "upper bound" for a bolus) is an
   # infusion supply: a bag, vial or PCA syringe, not a bolus.
   max_bolus_dose:
-    propofol: {unit: mg, max: 400}
-    midazolam: {unit: mg, max: 20}
-    fentanyl: {unit: mcg, max: 500}
-    hydromorphone: {unit: mg, max: 4}
-    lorazepam: {unit: mg, max: 10}
+    propofol: { unit: mg, max: 400 }
+    midazolam: { unit: mg, max: 20 }
+    fentanyl: { unit: mcg, max: 500 }
+    hydromorphone: { unit: mg, max: 4 }
+    lorazepam: { unit: mg, max: 10 }
 
 # Alteplase at a catheter-clearance dose (Cathflo, 2 mg per lumen) is a local use, not thrombolysis, and is
 # excluded with the local routes (MI-8). So are alteplase orders without a dose in mg, whose use is unknown.
@@ -796,360 +796,360 @@ dispensing:
 routes:
   map:
     # iv: 20 spellings, 993,399 rows
-    "iv": iv   # 635,174
-    "intravenous": iv   # 114,406
-    "iv push": iv   # 90,901
-    "ivpb": iv   # 71,119
-    "intravenou": iv   # 55,744
-    "ivp": iv   # 12,090
-    "intraven": iv   # 8,995
-    "cosig iv": iv   # 1,580
-    "iv sedation": iv   # 1,507
-    "iv piggyback": iv   # 734
-    "intravenous piggy back": iv   # 371
-    "iv (intravenous)": iv   # 316
-    "iv (injection)": iv   # 296
-    "iv - brief infusion (intravenous)": iv   # 69
-    "pb": iv   # 33
-    "iv - brief infusion (injection)": iv   # 25
-    "periph iv": iv   # 18
-    "intraven.": iv   # 12
-    "iv infuse": iv   # 7
-    "ivb": iv   # 2
+    "iv": iv # 635,174
+    "intravenous": iv # 114,406
+    "iv push": iv # 90,901
+    "ivpb": iv # 71,119
+    "intravenou": iv # 55,744
+    "ivp": iv # 12,090
+    "intraven": iv # 8,995
+    "cosig iv": iv # 1,580
+    "iv sedation": iv # 1,507
+    "iv piggyback": iv # 734
+    "intravenous piggy back": iv # 371
+    "iv (intravenous)": iv # 316
+    "iv (injection)": iv # 296
+    "iv - brief infusion (intravenous)": iv # 69
+    "pb": iv # 33
+    "iv - brief infusion (injection)": iv # 25
+    "periph iv": iv # 18
+    "intraven.": iv # 12
+    "iv infuse": iv # 7
+    "ivb": iv # 2
     # enteral: 83 spellings, 507,974 rows
-    "po": enteral   # 288,427
-    "oral": enteral   # 191,603
-    "tube": enteral   # 3,067
-    "gastric tu": enteral   # 2,920
-    "ng": enteral   # 2,700
-    "ngt": enteral   # 2,160
-    "per ng tube": enteral   # 1,856
-    "ng tube": enteral   # 1,679
-    "feeding tube": enteral   # 1,488
-    "per g tube": enteral   # 1,197
-    "nasogastric tube": enteral   # 911
-    "nd": enteral   # 797
-    "per tube": enteral   # 775
-    "ft": enteral   # 687
-    "oral gastr": enteral   # 642
-    "g tube": enteral   # 605
-    "pegtube": enteral   # 551
-    "gtube": enteral   # 549
-    "peg": enteral   # 499
-    "peg tube": enteral   # 495
-    "po or ng": enteral   # 451
-    "g-tube": enteral   # 385
-    "po (oral)": enteral   # 314
-    "gastric tube (peg)": enteral   # 304
-    "ng-tube": enteral   # 277
-    "dobhoff tube": enteral   # 236
-    "on tongue": enteral   # 188
-    "jtube": enteral   # 160
-    "via_tube": enteral   # 157
-    "nasogastri": enteral   # 149
-    "po/ng": enteral   # 145
-    "swish/swallo": enteral   # 125
-    "per j tube": enteral   # 120
-    "peg-tube": enteral   # 116
-    "j-tube": enteral   # 110
-    "j tube": enteral   # 103
-    "jejunostomy tube": enteral   # 103
-    "ngtube": enteral   # 101
-    "oral gastric tube": enteral   # 89
-    "gt": enteral   # 85
-    "oral/tube": enteral   # 74
-    "ng or og": enteral   # 66
-    "og": enteral   # 57
-    "swish/swllw": enteral   # 44
-    "feeding": enteral   # 43
-    "gtub": enteral   # 40
-    "po_ng": enteral   # 32
-    "ng- nasogast": enteral   # 28
-    "pej": enteral   # 28
-    "gtt": enteral   # 24
-    "jtub": enteral   # 20
-    "ogt": enteral   # 18
-    "og-tube": enteral   # 17
-    "per og tube": enteral   # 14
-    "nasogastric": enteral   # 13
-    "jpeg": enteral   # 12
-    "per_tube": enteral   # 12
-    "tf": enteral   # 12
-    "po or g-tube": enteral   # 10
-    "gastrostomy tube": enteral   # 9
-    "j-tube(jeju)": enteral   # 7
-    "jt": enteral   # 7
-    "swish/swal": enteral   # 7
-    "po or peg": enteral   # 6
-    "sw_swall": enteral   # 6
-    "og- oralgast": enteral   # 5
-    "pegt": enteral   # 5
-    "po or og": enteral   # 5
-    "g-tube (gast": enteral   # 4
-    "j tube bolus": enteral   # 3
-    "per enteric tube (oral)": enteral   # 3
-    "swish and swallow": enteral   # 3
-    "duodenal": enteral   # 2
-    "g/j tube": enteral   # 2
-    "ng/po": enteral   # 2
-    "dophoff tube": enteral   # 1
-    "g_tube": enteral   # 1
-    "nj": enteral   # 1
-    "ostomy": enteral   # 1
-    "pedpo": enteral   # 1
-    "per nj tube": enteral   # 1
-    "percutaneous feeding tube": enteral   # 1
-    "swish & swallow": enteral   # 1
+    "po": enteral # 288,427
+    "oral": enteral # 191,603
+    "tube": enteral # 3,067
+    "gastric tu": enteral # 2,920
+    "ng": enteral # 2,700
+    "ngt": enteral # 2,160
+    "per ng tube": enteral # 1,856
+    "ng tube": enteral # 1,679
+    "feeding tube": enteral # 1,488
+    "per g tube": enteral # 1,197
+    "nasogastric tube": enteral # 911
+    "nd": enteral # 797
+    "per tube": enteral # 775
+    "ft": enteral # 687
+    "oral gastr": enteral # 642
+    "g tube": enteral # 605
+    "pegtube": enteral # 551
+    "gtube": enteral # 549
+    "peg": enteral # 499
+    "peg tube": enteral # 495
+    "po or ng": enteral # 451
+    "g-tube": enteral # 385
+    "po (oral)": enteral # 314
+    "gastric tube (peg)": enteral # 304
+    "ng-tube": enteral # 277
+    "dobhoff tube": enteral # 236
+    "on tongue": enteral # 188
+    "jtube": enteral # 160
+    "via_tube": enteral # 157
+    "nasogastri": enteral # 149
+    "po/ng": enteral # 145
+    "swish/swallo": enteral # 125
+    "per j tube": enteral # 120
+    "peg-tube": enteral # 116
+    "j-tube": enteral # 110
+    "j tube": enteral # 103
+    "jejunostomy tube": enteral # 103
+    "ngtube": enteral # 101
+    "oral gastric tube": enteral # 89
+    "gt": enteral # 85
+    "oral/tube": enteral # 74
+    "ng or og": enteral # 66
+    "og": enteral # 57
+    "swish/swllw": enteral # 44
+    "feeding": enteral # 43
+    "gtub": enteral # 40
+    "po_ng": enteral # 32
+    "ng- nasogast": enteral # 28
+    "pej": enteral # 28
+    "gtt": enteral # 24
+    "jtub": enteral # 20
+    "ogt": enteral # 18
+    "og-tube": enteral # 17
+    "per og tube": enteral # 14
+    "nasogastric": enteral # 13
+    "jpeg": enteral # 12
+    "per_tube": enteral # 12
+    "tf": enteral # 12
+    "po or g-tube": enteral # 10
+    "gastrostomy tube": enteral # 9
+    "j-tube(jeju)": enteral # 7
+    "jt": enteral # 7
+    "swish/swal": enteral # 7
+    "po or peg": enteral # 6
+    "sw_swall": enteral # 6
+    "og- oralgast": enteral # 5
+    "pegt": enteral # 5
+    "po or og": enteral # 5
+    "g-tube (gast": enteral # 4
+    "j tube bolus": enteral # 3
+    "per enteric tube (oral)": enteral # 3
+    "swish and swallow": enteral # 3
+    "duodenal": enteral # 2
+    "g/j tube": enteral # 2
+    "ng/po": enteral # 2
+    "dophoff tube": enteral # 1
+    "g_tube": enteral # 1
+    "nj": enteral # 1
+    "ostomy": enteral # 1
+    "pedpo": enteral # 1
+    "per nj tube": enteral # 1
+    "percutaneous feeding tube": enteral # 1
+    "swish & swallow": enteral # 1
     # im: 14 spellings, 15,280 rows
-    "im": im   # 11,078
-    "intramuscular": im   # 1,577
-    "sc": im   # 1,284
-    "subcutaneous": im   # 601
-    "intramuscu": im   # 357
-    "subq": im   # 137
-    "subcutan": im   # 63
-    "subcut": im   # 62
-    "im (injection)": im   # 36
-    "sub-q": im   # 24
-    "deep im": im   # 20
-    "intra-muscular": im   # 15
-    "intramusc": im   # 15
-    "sq": im   # 11
+    "im": im # 11,078
+    "intramuscular": im # 1,577
+    "sc": im # 1,284
+    "subcutaneous": im # 601
+    "intramuscu": im # 357
+    "subq": im # 137
+    "subcutan": im # 63
+    "subcut": im # 62
+    "im (injection)": im # 36
+    "sub-q": im # 24
+    "deep im": im # 20
+    "intra-muscular": im # 15
+    "intramusc": im # 15
+    "sq": im # 11
     # buccal_sublingual: 6 spellings, 1,190 rows
-    "sl": buccal_sublingual   # 630
-    "sublingual": buccal_sublingual   # 546
-    "buccal": buccal_sublingual   # 11
-    "buc": buccal_sublingual   # 1
-    "bucl": buccal_sublingual   # 1
-    "subl": buccal_sublingual   # 1
+    "sl": buccal_sublingual # 630
+    "sublingual": buccal_sublingual # 546
+    "buccal": buccal_sublingual # 11
+    "buc": buccal_sublingual # 1
+    "bucl": buccal_sublingual # 1
+    "subl": buccal_sublingual # 1
     # intrapleural: 6 spellings, 486 rows
-    "inpl": intrapleural   # 194
-    "intrapleural": intrapleural   # 120
-    "chest tube": intrapleural   # 81
-    "ipl": intrapleural   # 49
-    "intrapleur": intrapleural   # 36
-    "i-pleural": intrapleural   # 6
+    "inpl": intrapleural # 194
+    "intrapleural": intrapleural # 120
+    "chest tube": intrapleural # 81
+    "ipl": intrapleural # 49
+    "intrapleur": intrapleural # 36
+    "i-pleural": intrapleural # 6
     # no_category: 29 spellings, 44,117 rows
-    "rectal": no_category   # 13,096
-    "pr": no_category   # 10,044
-    "re": no_category   # 7,178
-    "rect": no_category   # 4,653
-    "td": no_category   # 2,392
-    "rec": no_category   # 2,329
-    "rtl": no_category   # 1,668
-    "transdermal": no_category   # 1,375
-    "transderma": no_category   # 405
-    "transderm": no_category   # 172
-    "nebulization": no_category   # 115
-    "neb": no_category   # 114
-    "rc": no_category   # 99
-    "trnd": no_category   # 88
-    "inhalation": no_category   # 79
-    "svn": no_category   # 74
-    "inh": no_category   # 57
-    "inhale": no_category   # 49
-    "tdermal": no_category   # 42
-    "inhl": no_category   # 26
-    "in": no_category   # 20
-    "transderm.": no_category   # 10
-    "nasal": no_category   # 7
-    "nebulizer": no_category   # 7
-    "per rectum (rectal)": no_category   # 7
-    "transdermal (transdermal)": no_category   # 5
-    "io": no_category   # 4
-    "inh/neb": no_category   # 1
-    "nb": no_category   # 1
+    "rectal": no_category # 13,096
+    "pr": no_category # 10,044
+    "re": no_category # 7,178
+    "rect": no_category # 4,653
+    "td": no_category # 2,392
+    "rec": no_category # 2,329
+    "rtl": no_category # 1,668
+    "transdermal": no_category # 1,375
+    "transderma": no_category # 405
+    "transderm": no_category # 172
+    "nebulization": no_category # 115
+    "neb": no_category # 114
+    "rc": no_category # 99
+    "trnd": no_category # 88
+    "inhalation": no_category # 79
+    "svn": no_category # 74
+    "inh": no_category # 57
+    "inhale": no_category # 49
+    "tdermal": no_category # 42
+    "inhl": no_category # 26
+    "in": no_category # 20
+    "transderm.": no_category # 10
+    "nasal": no_category # 7
+    "nebulizer": no_category # 7
+    "per rectum (rectal)": no_category # 7
+    "transdermal (transdermal)": no_category # 5
+    "io": no_category # 4
+    "inh/neb": no_category # 1
+    "nb": no_category # 1
     # unknown: 56 spellings, 121,138 rows
-    "misc": unknown   # 47,025
-    "device": unknown   # 29,860
-    ".route": unknown   # 22,693
-    "zpyxvend": unknown   # 16,518
-    "injection": unknown   # 1,110
-    "inj": unknown   # 915
-    "swish": unknown   # 610
-    "other": unknown   # 562
-    "ir": unknown   # 468
-    "miscellaneous": unknown   # 374
-    "see instruct": unknown   # 112
-    "none": unknown   # 91
-    "im/iv": unknown   # 82
-    "po/sl": unknown   # 77
-    "xx": unknown   # 74
-    "pl": unknown   # 73
-    "route": unknown   # 65
-    "n/a": unknown   # 52
-    "mis": unknown   # 49
-    "it": unknown   # 44
-    "ix": unknown   # 34
-    "miscellaneou": unknown   # 33
-    "lvf": unknown   # 29
-    "stk": unknown   # 19
-    "iv/im/sc": unknown   # 18
-    "iv/im": unknown   # 15
-    "see chart": unknown   # 13
-    "zz": unknown   # 12
-    "miscellaneous (medical supplies non-drugs) (miscellaneous)": unknown   # 11
-    "po or sl": unknown   # 10
-    "tl": unknown   # 10
-    "x": unknown   # 10
-    "imp": unknown   # 9
-    "op": unknown   # 8
-    "endo": unknown   # 5
-    "ij": unknown   # 5
-    "sp": unknown   # 5
-    "iatc": unknown   # 4
-    "na": unknown   # 4
-    "ve": unknown   # 4
-    ".see order": unknown   # 3
-    "iv/subcut": unknown   # 3
-    "ao": unknown   # 2
-    "bc": unknown   # 2
-    "miscell.": unknown   # 2
-    "note": unknown   # 2
-    "pg": unknown   # 2
-    "ud": unknown   # 2
-    "i-tracheal": unknown   # 1
-    "i-uteral": unknown   # 1
-    "ic": unknown   # 1
-    "il": unknown   # 1
-    "im or iv": unknown   # 1
-    "per": unknown   # 1
-    "regional": unknown   # 1
-    "sc/iv": unknown   # 1
+    "misc": unknown # 47,025
+    "device": unknown # 29,860
+    ".route": unknown # 22,693
+    "zpyxvend": unknown # 16,518
+    "injection": unknown # 1,110
+    "inj": unknown # 915
+    "swish": unknown # 610
+    "other": unknown # 562
+    "ir": unknown # 468
+    "miscellaneous": unknown # 374
+    "see instruct": unknown # 112
+    "none": unknown # 91
+    "im/iv": unknown # 82
+    "po/sl": unknown # 77
+    "xx": unknown # 74
+    "pl": unknown # 73
+    "route": unknown # 65
+    "n/a": unknown # 52
+    "mis": unknown # 49
+    "it": unknown # 44
+    "ix": unknown # 34
+    "miscellaneou": unknown # 33
+    "lvf": unknown # 29
+    "stk": unknown # 19
+    "iv/im/sc": unknown # 18
+    "iv/im": unknown # 15
+    "see chart": unknown # 13
+    "zz": unknown # 12
+    "miscellaneous (medical supplies non-drugs) (miscellaneous)": unknown # 11
+    "po or sl": unknown # 10
+    "tl": unknown # 10
+    "x": unknown # 10
+    "imp": unknown # 9
+    "op": unknown # 8
+    "endo": unknown # 5
+    "ij": unknown # 5
+    "sp": unknown # 5
+    "iatc": unknown # 4
+    "na": unknown # 4
+    "ve": unknown # 4
+    ".see order": unknown # 3
+    "iv/subcut": unknown # 3
+    "ao": unknown # 2
+    "bc": unknown # 2
+    "miscell.": unknown # 2
+    "note": unknown # 2
+    "pg": unknown # 2
+    "ud": unknown # 2
+    "i-tracheal": unknown # 1
+    "i-uteral": unknown # 1
+    "ic": unknown # 1
+    "il": unknown # 1
+    "im or iv": unknown # 1
+    "per": unknown # 1
+    "regional": unknown # 1
+    "sc/iv": unknown # 1
     # local: 122 spellings, 18,546 rows
-    "ik": local   # 3,603
-    "catheter": local   # 2,559
-    "top": local   # 2,257
-    "topical": local   # 1,885
-    "tp": local   # 920
-    "dwell": local   # 906
-    "intra-cathet": local   # 729
-    "irr": local   # 587
-    "intracathete": local   # 435
-    "epid": local   # 376
-    "intracatheter": local   # 367
-    "topl": local   # 341
-    "both eyes": local   # 324
-    "epidural": local   # 285
-    "mt": local   # 232
-    "left eye": local   # 221
-    "irrigation": local   # 219
-    "intercatheter": local   # 202
-    "right eye": local   # 193
-    "intralumin": local   # 172
-    "ophthalmic": local   # 112
-    "epidur": local   # 107
-    "ip": local   # 104
-    "mucous mem": local   # 99
-    "ia": local   # 70
-    "oph": local   # 69
-    "ep": local   # 62
-    "intrathecal": local   # 60
-    "ic dwell": local   # 59
-    "intraperitoneal": local   # 58
-    "ed": local   # 56
-    "mouth/throat": local   # 48
-    "intra-arterial": local   # 46
-    "intra-arteri": local   # 43
-    "ou": local   # 40
-    "instill": local   # 39
-    "irrig": local   # 37
-    "irrg": local   # 31
-    "topical (top)": local   # 29
-    "intraperit": local   # 27
-    "intraarterial": local   # 25
-    "intra-catheter": local   # 20
-    "swish/spit": local   # 19
-    "left ear": local   # 18
-    "lumens": local   # 18
-    "eyes (both)": local   # 16
-    "rt eye": local   # 16
-    "oral rinse": local   # 15
-    "eye (left)": local   # 14
-    "intratheca": local   # 14
-    "ophth": local   # 13
-    "ear (left)": local   # 12
-    "intra-articular": local   # 12
-    "opht": local   # 12
-    "epi": local   # 11
-    "epidural injection": local   # 11
-    "mm": local   # 11
-    "peritoneal c": local   # 11
-    "right ear": local   # 10
-    "topical (topical)": local   # 10
-    "eye (right)": local   # 9
-    "eye, both": local   # 9
-    "iart": local   # 9
-    "intraarticular": local   # 9
-    "intraperiton": local   # 9
-    "central line": local   # 8
-    "i-ocular": local   # 8
-    "vag": local   # 8
-    "arterial": local   # 7
-    "both ears": local   # 7
-    "each affected eye": local   # 7
-    "ears (each)": local   # 7
-    "eyes (each)": local   # 7
-    "intravitreal": local   # 7
-    "swab": local   # 7
-    "antibio lck": local   # 6
-    "eye, left": local   # 6
-    "eye, right": local   # 6
-    "eyes_both": local   # 6
-    "intracavitary": local   # 6
-    "vaginal": local   # 6
-    "dialysis cat": local   # 5
-    "each eye": local   # 5
-    "ear (right)": local   # 5
-    "inth": local   # 5
-    "pd fluid": local   # 5
-    "sw_spit": local   # 5
-    "catheter lock": local   # 4
-    "opth": local   # 4
-    "otic": local   # 4
-    "botheyes": local   # 3
-    "eye_right": local   # 3
-    "i-peritoneal": local   # 3
-    "intravesic": local   # 3
-    "iv catheter": local   # 3
-    "swish and spit": local   # 3
-    "bladder inst": local   # 2
-    "flush": local   # 2
-    "i-articular": local   # 2
-    "intra-arte": local   # 2
-    "intraocula": local   # 2
-    "intraspinal": local   # 2
-    "intraventric": local   # 2
-    "perineural": local   # 2
-    "va": local   # 2
-    "articular": local   # 1
-    "aur": local   # 1
-    "caudal": local   # 1
-    "dialysis": local   # 1
-    "ex": local   # 1
-    "idermal": local   # 1
-    "instillation": local   # 1
-    "intradermal": local   # 1
-    "intralesio": local   # 1
-    "intralesional": local   # 1
-    "intralumenal": local   # 1
-    "intraocular": local   # 1
-    "irrigate": local   # 1
-    "od": local   # 1
-    "os": local   # 1
-    "soak": local   # 1
-    "swish spit": local   # 1
+    "ik": local # 3,603
+    "catheter": local # 2,559
+    "top": local # 2,257
+    "topical": local # 1,885
+    "tp": local # 920
+    "dwell": local # 906
+    "intra-cathet": local # 729
+    "irr": local # 587
+    "intracathete": local # 435
+    "epid": local # 376
+    "intracatheter": local # 367
+    "topl": local # 341
+    "both eyes": local # 324
+    "epidural": local # 285
+    "mt": local # 232
+    "left eye": local # 221
+    "irrigation": local # 219
+    "intercatheter": local # 202
+    "right eye": local # 193
+    "intralumin": local # 172
+    "ophthalmic": local # 112
+    "epidur": local # 107
+    "ip": local # 104
+    "mucous mem": local # 99
+    "ia": local # 70
+    "oph": local # 69
+    "ep": local # 62
+    "intrathecal": local # 60
+    "ic dwell": local # 59
+    "intraperitoneal": local # 58
+    "ed": local # 56
+    "mouth/throat": local # 48
+    "intra-arterial": local # 46
+    "intra-arteri": local # 43
+    "ou": local # 40
+    "instill": local # 39
+    "irrig": local # 37
+    "irrg": local # 31
+    "topical (top)": local # 29
+    "intraperit": local # 27
+    "intraarterial": local # 25
+    "intra-catheter": local # 20
+    "swish/spit": local # 19
+    "left ear": local # 18
+    "lumens": local # 18
+    "eyes (both)": local # 16
+    "rt eye": local # 16
+    "oral rinse": local # 15
+    "eye (left)": local # 14
+    "intratheca": local # 14
+    "ophth": local # 13
+    "ear (left)": local # 12
+    "intra-articular": local # 12
+    "opht": local # 12
+    "epi": local # 11
+    "epidural injection": local # 11
+    "mm": local # 11
+    "peritoneal c": local # 11
+    "right ear": local # 10
+    "topical (topical)": local # 10
+    "eye (right)": local # 9
+    "eye, both": local # 9
+    "iart": local # 9
+    "intraarticular": local # 9
+    "intraperiton": local # 9
+    "central line": local # 8
+    "i-ocular": local # 8
+    "vag": local # 8
+    "arterial": local # 7
+    "both ears": local # 7
+    "each affected eye": local # 7
+    "ears (each)": local # 7
+    "eyes (each)": local # 7
+    "intravitreal": local # 7
+    "swab": local # 7
+    "antibio lck": local # 6
+    "eye, left": local # 6
+    "eye, right": local # 6
+    "eyes_both": local # 6
+    "intracavitary": local # 6
+    "vaginal": local # 6
+    "dialysis cat": local # 5
+    "each eye": local # 5
+    "ear (right)": local # 5
+    "inth": local # 5
+    "pd fluid": local # 5
+    "sw_spit": local # 5
+    "catheter lock": local # 4
+    "opth": local # 4
+    "otic": local # 4
+    "botheyes": local # 3
+    "eye_right": local # 3
+    "i-peritoneal": local # 3
+    "intravesic": local # 3
+    "iv catheter": local # 3
+    "swish and spit": local # 3
+    "bladder inst": local # 2
+    "flush": local # 2
+    "i-articular": local # 2
+    "intra-arte": local # 2
+    "intraocula": local # 2
+    "intraspinal": local # 2
+    "intraventric": local # 2
+    "perineural": local # 2
+    "va": local # 2
+    "articular": local # 1
+    "aur": local # 1
+    "caudal": local # 1
+    "dialysis": local # 1
+    "ex": local # 1
+    "idermal": local # 1
+    "instillation": local # 1
+    "intradermal": local # 1
+    "intralesio": local # 1
+    "intralesional": local # 1
+    "intralumenal": local # 1
+    "intraocular": local # 1
+    "irrigate": local # 1
+    "od": local # 1
+    "os": local # 1
+    "soak": local # 1
+    "swish spit": local # 1
     # continuous: 10 spellings, 1,932 rows
-    "pca": continuous   # 1,182
-    "ivdrip": continuous   # 277
-    "iv cont": continuous   # 240
-    "inf": continuous   # 87
-    "intravenous continuous": continuous   # 85
-    "ci": continuous   # 17
-    "iv - continuous infusion (intravenous)": continuous   # 16
-    "epidural infusion": continuous   # 11
-    "pca continuous": continuous   # 11
-    "iv - continuous infusion (injection)": continuous   # 6
+    "pca": continuous # 1,182
+    "ivdrip": continuous # 277
+    "iv cont": continuous # 240
+    "inf": continuous # 87
+    "intravenous continuous": continuous # 85
+    "ci": continuous # 17
+    "iv - continuous infusion (intravenous)": continuous # 16
+    "epidural infusion": continuous # 11
+    "pca continuous": continuous # 11
+    "iv - continuous infusion (injection)": continuous # 6
   default: unknown
   missing: unknown
 

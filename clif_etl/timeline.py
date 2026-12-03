@@ -43,9 +43,9 @@ def clock_minutes(col: str) -> pl.Expr:
 
 def hospital_admission_expr(ts: TimestampConfig) -> pl.Expr:
     """Hospital admission datetime (UTC) from the patient table's year and clock time."""
-    local = pl.datetime(pl.col("hospitaldischargeyear"), ts.anchor_month, ts.anchor_day) + pl.duration(
-        minutes=clock_minutes("hospitaladmittime24")
-    )
+    local = pl.datetime(
+        pl.col("hospitaldischargeyear"), ts.anchor_month, ts.anchor_day
+    ) + pl.duration(minutes=clock_minutes("hospitaladmittime24"))
     return local.dt.replace_time_zone(ts.local_timezone).dt.convert_time_zone("UTC")
 
 

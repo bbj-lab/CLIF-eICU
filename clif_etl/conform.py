@@ -31,7 +31,9 @@ def column_dtype(col: dict) -> pl.DataType:
     try:
         return DTYPES[col["data_type"]]
     except KeyError as e:
-        raise ValueError(f"Unsupported CLIF data type {col['data_type']!r} for column {col['name']}") from e
+        raise ValueError(
+            f"Unsupported CLIF data type {col['data_type']!r} for column {col['name']}"
+        ) from e
 
 
 def conform(lf: pl.LazyFrame, table: str) -> pl.LazyFrame:

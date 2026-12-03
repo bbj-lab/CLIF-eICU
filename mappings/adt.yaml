@@ -4,18 +4,18 @@
 
 location_category: icu
 
-location_type:                      # patient.unittype (A-2); an unlisted unit type is an error
+location_type: # patient.unittype (A-2); an unlisted unit type is an error
   map:
     Med-Surg ICU: general_icu
     MICU: medical_icu
     Cardiac ICU: cardiac_icu
     SICU: surgical_icu
     CCU-CTICU: mixed_cardiothoracic_icu
-    Neuro ICU: mixed_neuro_icu      # A-2: 27% of its unit stays are operative admissions
+    Neuro ICU: mixed_neuro_icu # A-2: 27% of its unit stays are operative admissions
     CSICU: cardiothoracic_surgical_icu
     CTICU: cardiothoracic_surgical_icu
 
-hospital_type:                      # hospital.teachingstatus
+hospital_type: # hospital.teachingstatus
   map:
     t: academic
     f: community

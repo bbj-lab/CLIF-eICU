@@ -13,14 +13,14 @@
 # Output: one row per (hospitalization_id, recorded_dttm); prone if any value charted at that time
 # is prone; position_name lists the charted values (PO-6). Source values are matched exactly (PO-8).
 
-nurse_care:                 # nurseCare: celllabel -> {cellattributevalue: position_category}
+nurse_care: # nurseCare: celllabel -> {cellattributevalue: position_category}
   Activity:
-    prone: prone            # 408 rows, 37 unit stays
-    supine: not_prone       # 21,813
-    on side: not_prone      # 126,908
-    chair: not_prone        # 33,085 (sitting in a chair)
-    standing: not_prone     # 3,112
-    dangle: not_prone       # 2,193 (sitting on the edge of the bed)
+    prone: prone # 408 rows, 37 unit stays
+    supine: not_prone # 21,813
+    on side: not_prone # 126,908
+    chair: not_prone # 33,085 (sitting in a chair)
+    standing: not_prone # 3,112
+    dangle: not_prone # 2,193 (sitting on the edge of the bed)
     # Excluded, not a body position (PO-2): turn/position 274,225 (an intervention);
     # HOB 30 degrees 269,509 (bed position, charted together with prone at 164 of the 408 prone
     # times); bedrest 266,865; ROM 113,077; ambulate with assistance 22,458; bathroom
@@ -28,20 +28,21 @@ nurse_care:                 # nurseCare: celllabel -> {cellattributevalue: posit
     # Not read: the Safety label's "Bed Position" (low 317,422; brakes on 253,075; mid 29,376;
     # high 934) is the bed's height and brakes, a fall-safety setting, not a body position (PO-2).
   Treatments:
-    "PP = Prone Positioning": prone   # 103 rows, 23 unit stays; the other 13 respiratory treatments
-                                      # (suctioning, TCDB, ...) are not positions
+    "PP = Prone Positioning":
+      prone # 103 rows, 23 unit stays; the other 13 respiratory treatments
+      # (suctioning, TCDB, ...) are not positions
 
-respiratory_charting:       # respiratoryCharting: respchartvaluelabel -> {respchartvalue: position_category}
+respiratory_charting: # respiratoryCharting: respchartvaluelabel -> {respchartvalue: position_category}
   Patient Position:
-    Right: not_prone        # 44 rows (lying on the right side)
-    Chair: not_prone        # 32
-    Left: not_prone         # 7
+    Right: not_prone # 44 rows (lying on the right side)
+    Chair: not_prone # 32
+    Left: not_prone # 7
     # Excluded (PO-2): Elevated head of bed 1,708, Flat 44 and Trendelenberg 11 describe the bed;
     # Documentation undone 2 retracts an entry.
 
-treatment:                  # treatment.treatmentstring at treatmentoffset, the entry time (PO-5)
-  enabled: true             # false drops these rows (open question 2)
+treatment: # treatment.treatmentstring at treatmentoffset, the entry time (PO-5)
+  enabled: true # false drops these rows (open question 2)
   strings:
-    "pulmonary|ventilation and oxygenation|prone position": prone   # 397 rows, 81 unit stays
+    "pulmonary|ventilation and oxygenation|prone position": prone # 397 rows, 81 unit stays
     # Excluded: "pulmonary|ventilation and oxygenation|continuous lateral rotation therapy"
     # (87 rows), a bed therapy that records no body position (PO-7).
