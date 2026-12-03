@@ -65,14 +65,19 @@ def _resolve_tables(config: PipelineConfig, requested: list[str] | None) -> list
     return tables
 
 
+# G-9: row groups of a fixed size (Polars' default for DataFrame.write_parquet). Otherwise they follow the
+# streaming engine's batches, whose sizes change with the thread count and from run to run.
+ROW_GROUP_SIZE = 512 * 512
+
+
 def write_parquet(lf: pl.LazyFrame, path: Path) -> None:
     """Stream to Parquet; fall back to collecting if a plan node cannot be streamed."""
     tmp = path.with_name(path.name + ".tmp")
     try:
-        lf.sink_parquet(tmp)
+        lf.sink_parquet(tmp, row_group_size=ROW_GROUP_SIZE)
     except pl.exceptions.PolarsError as e:
         logger.info("  sink_parquet unavailable for this plan (%s); collecting instead", type(e).__name__)
-        lf.collect(engine="streaming").write_parquet(tmp)
+        lf.collect(engine="streaming").write_parquet(tmp, row_group_size=ROW_GROUP_SIZE)
     tmp.replace(path)
 
 

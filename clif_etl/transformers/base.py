@@ -14,6 +14,15 @@ def blank_to_null(column: str | pl.Expr) -> pl.Expr:
     return pl.when(expr.cast(pl.String).str.strip_chars() != "").then(expr)
 
 
+def sort_all(lf: pl.LazyFrame, *first: str) -> pl.LazyFrame:
+    """G-9: sort by the columns `first`, then by every other column, for tables whose rows can repeat a key.
+
+    Rows that tie on every column are identical, so the row order is fully determined by the data.
+    """
+    rest = [c for c in lf.collect_schema().names() if c not in first]
+    return lf.sort(*first, *rest, nulls_last=True)
+
+
 class BaseTransformer(ABC):
     """One CLIF table. Subclasses set `name` and `sources` and implement `transform()`.
 

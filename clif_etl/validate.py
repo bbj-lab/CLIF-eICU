@@ -47,7 +47,7 @@ def validate(path: Path, table: str) -> pl.DataFrame:
         allowed = c.get("permissible_values")
         if allowed and n_null < total:
             bad = (lf.group_by(name).agg(pl.len().alias("n")).drop_nulls(name)
-                   .filter(~pl.col(name).is_in(allowed)).sort("n", descending=True).collect())
+                   .filter(~pl.col(name).is_in(allowed)).sort(["n", name], descending=[True, False]).collect())
             if bad.height:
                 listed = ", ".join(f"{v!r}×{n:,}" for v, n in bad.head(10).iter_rows())
                 add("error", "not_permissible", name, int(bad["n"].sum()), listed)
@@ -69,7 +69,9 @@ def validate(path: Path, table: str) -> pl.DataFrame:
 
     df = pl.DataFrame(issues, schema={"table": pl.String, "severity": pl.String, "check": pl.String,
                                       "column": pl.String, "count": pl.Int64, "detail": pl.String})
-    return df.sort(pl.col("severity").replace_strict(SEVERITY_ORDER, return_dtype=pl.Int8), "column")
+    # G-9: a stable sort, so that issues of one severity and column keep the order in which they were found
+    return df.sort(pl.col("severity").replace_strict(SEVERITY_ORDER, return_dtype=pl.Int8), "column",
+                   maintain_order=True)
 
 
 # clifpy publishes plausible ranges for vitals and some labs. Values outside them are reported,
@@ -114,7 +116,8 @@ def _check_lab_units(lf: pl.LazyFrame, schema: dict, have, add) -> None:
     if not ref or "reference_unit" not in have:
         return
     variants = schema.get("allowed_unit_variants", {})
-    pairs = lf.group_by("lab_category", "reference_unit").agg(pl.len().alias("n")).collect()
+    pairs = (lf.group_by("lab_category", "reference_unit").agg(pl.len().alias("n"))
+             .sort("lab_category", "reference_unit", nulls_last=True).collect())  # G-9
     for cat, unit, n in pairs.iter_rows():
         expected = ref.get(cat)
         ok = expected is not None and unit is not None and (

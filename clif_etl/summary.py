@@ -28,14 +28,14 @@ def summarize(path: Path) -> pl.DataFrame:
             mn, mx = lf.select(pl.col(col).min().alias("min"), pl.col(col).max().alias("max")).collect().row(0)
             rows.append(_row(col, "range", min_val=str(mn), max_val=str(mx)))
         elif dtype.is_numeric():
-            cnt, mn, mx, mean = lf.select(
-                pl.col(col).count().alias("count"), pl.col(col).min().alias("min"),
-                pl.col(col).max().alias("max"), pl.col(col).mean().alias("mean"),
-            ).collect().row(0)
-            rows.append(_row(col, "numeric", count=cnt, min_val=_fmt(mn), max_val=_fmt(mx), mean_val=_fmt(mean)))
+            # G-9: one contiguous chunk. A float sum over the engine's batches, which vary from run to run,
+            # differs in its last digits.
+            s = pl.read_parquet(path, columns=[col]).to_series().rechunk()
+            rows.append(_row(col, "numeric", count=s.count(), min_val=_fmt(s.min()), max_val=_fmt(s.max()),
+                             mean_val=_fmt(s.mean())))
         elif dtype == pl.String and col.endswith(CATEGORY_SUFFIXES):
             vc = (lf.group_by(col).agg(pl.len().alias("n")).drop_nulls(col)
-                  .sort("n", descending=True).head(MAX_VALUES).collect())
+                  .sort(["n", col], descending=[True, False]).head(MAX_VALUES).collect())  # G-9: ties by value
             for value, n in vc.iter_rows():
                 rows.append(_row(col, str(value), count=n, pct=_pct(n, total)))
 

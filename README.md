@@ -1,7 +1,5 @@
 # eICU-CRD to CLIF ETL Pipeline
 
-![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue) ![uv](https://img.shields.io/badge/uv-package%20manager-blueviolet) ![CLIF 2.1](https://img.shields.io/badge/CLIF-2.1-green) ![eICU-CRD 2.0](https://img.shields.io/badge/eICU--CRD-2.0-orange)
-
 This repository converts the [eICU Collaborative Research Database](https://physionet.org/content/eicu-crd/2.0/) v2.0 into the [Common Longitudinal ICU data Format (CLIF)](https://clif-icu.com/) v2.1. It is modeled on the CLIF-AmsterdamUMCdb pipeline.
 
 eICU-CRD v2.0 covers 200,859 ICU unit stays in 166,355 hospital stays of 139,367 patients, at 208 US hospitals in 2014–2015.
@@ -32,7 +30,7 @@ Read the [Time Model](#time-model) before analysing any output: eICU has no cale
 -   **eICU-CRD access**: complete PhysioNet credentialing and the data use agreement, then download the [eICU-CRD v2.0](https://physionet.org/content/eicu-crd/2.0/) files (31 `*.csv.gz` files plus `SHA256SUMS.txt`).
 -   **[uv](https://docs.astral.sh/uv/getting-started/installation/) and Git**: uv installs Python 3.12 for the project if you don't already have it.
 -   **Disk space**: 5.2 GB for the download, 4.2 GB for the prepared Parquet files, plus temporary space for the largest decompressed file (about 15 GB) while preparing.
--   **Memory**: preparing peaked at 2.9 GB. Building all 16 tables in one run took 42 seconds and peaked at 6.7 GB, with `POLARS_MAX_THREADS=4`.
+-   **Memory**: preparing peaked at 2.9 GB. Building all 16 tables in one run took 36 seconds and peaked at 13.1 GB (maximum resident set size), with `POLARS_MAX_THREADS=4`.
 
 ## Usage
 
@@ -80,7 +78,7 @@ uv run main.py validate
 uv run pytest
 ```
 
-The tests build all implemented tables from a small synthetic dataset. They check the time model, the mappings, order independence, and CLIF validation.
+The tests build all implemented tables from a small synthetic dataset. They check the time model, the mappings, order independence, reproducible files, and CLIF validation.
 
 ## Time Model
 
@@ -100,7 +98,7 @@ The anchor date and time zone are set under `timestamps` in `config.yaml`; see T
 
 ## Output
 
-Each table produces `output/clif_<table>.parquet`, a descriptive `clif_<table>_summary.csv`, and `clif_<table>_validation.csv` with any validation findings.
+Each table produces `output/clif_<table>.parquet`, a descriptive `clif_<table>_summary.csv`, and `clif_<table>_validation.csv` with any validation findings. Rows are sorted, so a rerun on the same data with the same Polars version writes identical files, at any thread count (G-9).
 
 | Table | Rows | Size | Description |
 |---|---:|---:|---|
@@ -185,7 +183,7 @@ output/                 CLIF tables (not committed)
 ## Adding a Table
 
 1.  Add `mappings/<table>.yaml` with the value maps the transformer uses.
-2.  Add `clif_etl/transformers/<table>.py`, a `BaseTransformer` subclass listing its eICU `sources`. Join `self.stays()` and convert offsets with `timeline.offset_to_dttm()`. Produce only CLIF 2.1 columns; missing ones are added as nulls.
+2.  Add `clif_etl/transformers/<table>.py`, a `BaseTransformer` subclass listing its eICU `sources`. Join `self.stays()` and convert offsets with `timeline.offset_to_dttm()`. Produce only CLIF 2.1 columns; missing ones are added as nulls. End with a sort on a unique key, or with `sort_all()` from `transformers/base.py` if rows can share a key, so that the row order does not depend on the engine (G-9).
 3.  Register it in `TRANSFORMER_REGISTRY` in `clif_etl/pipeline.py` and enable it in `config.yaml`.
 4.  Add tests with a synthetic fixture, run the table on the full data, and check row counts and validation.
 5.  Record each choice you made in [DECISIONS.md](DECISIONS.md), and cite its ID in the YAML or code.

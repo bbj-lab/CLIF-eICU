@@ -8,7 +8,7 @@ These come from a review of the sibling CLIF-AmsterdamUMCdb pipeline and from th
 
 1. **Conform to the CLIF 2.1 schema exactly.** Every output has exactly the clifpy 2.1 columns, in order, with CLIF dtypes; IDs are strings and datetimes are UTC (`clif_etl/conform.py`). Category values must be the clifpy 2.1 permissible values, in their exact case (e.g. `Skilled Nursing Facility (SNF)`, not `snf`).
 2. **Validate on every run** against the vendored clifpy 2.1 schemas (`clif_etl/validate.py`). Any not-permissible value is an error.
-3. **Make choices deterministic.** When several source rows can fill one value, use an explicit precedence, never row order.
+3. **Make choices deterministic.** When several source rows can fill one value, use an explicit precedence, never row order. Sort every output and write fixed-size row groups, so that a rerun gives identical files (G-9).
 4. **Keep the meaning of missing values.** Keep zeros and recorded negatives where they carry meaning, and never invent a category for a missing value without saying so in the mapping YAML.
 5. **Read every unit.** Parse units from the source (e.g. infusion drug names) rather than leaving `*_unit` columns empty.
 6. **Use YAML for mappings, code for logic.** Every YAML key is read by the code; unknown keys raise an error.

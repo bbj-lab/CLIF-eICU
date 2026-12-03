@@ -96,6 +96,16 @@ def test_labs(project):
     assert labs.height == 15
 
 
+def test_vitals_and_labs_do_not_depend_on_row_order(project):
+    """G-9: rows are sorted by every column, so reversed input gives the same output, row for row."""
+    first = {table: build(project, table)[1] for table in ("vitals", "labs")}
+    staged = load_config(project).staged_path
+    for name in ("patient", "nurseCharting", "intakeOutput", "lab"):
+        pl.read_parquet(staged / f"{name}.parquet").reverse().write_parquet(staged / f"{name}.parquet")
+    for table, out in first.items():
+        assert build(project, table)[1].equals(out), table
+
+
 def _lab_item(name, **change):
     def edit(m):
         item = next(it for it in m["labs"] if it["labname"] == name)

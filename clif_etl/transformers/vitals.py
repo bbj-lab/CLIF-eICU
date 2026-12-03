@@ -1,7 +1,7 @@
 import polars as pl
 
 from clif_etl.timeline import offset_to_dttm
-from clif_etl.transformers.base import BaseTransformer, blank_to_null
+from clif_etl.transformers.base import BaseTransformer, blank_to_null, sort_all
 
 LABEL, NAME, VALUE = "nursingchartcelltypevallabel", "nursingchartcelltypevalname", "nursingchartvalue"
 STAY, OFFSET = "patientunitstayid", "offset"
@@ -29,7 +29,7 @@ class VitalsTransformer(BaseTransformer):
         parts = [self._charted(), self._patient_measures(), self._intake_output()]
         parts += [self._monitor(table, spec) for table, spec in self.monitors.items()]
         long = pl.concat([p.select(LONG) for p in parts], how="vertical")
-        return long.join(self.stays(), on=STAY, how="inner").select(
+        rows = long.join(self.stays(), on=STAY, how="inner").select(
             "hospitalization_id",
             offset_to_dttm(OFFSET).alias("recorded_dttm"),
             "vital_name",
@@ -37,6 +37,7 @@ class VitalsTransformer(BaseTransformer):
             "vital_value",
             "meas_site_name",
         )
+        return sort_all(rows, "hospitalization_id", "recorded_dttm", "vital_category")  # G-9
 
     def _charted(self) -> pl.LazyFrame:
         spec = self.mapping["nurse_charting"]

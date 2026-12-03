@@ -2,7 +2,7 @@ import polars as pl
 
 from clif_etl.conform import load_schema
 from clif_etl.timeline import offset_to_dttm
-from clif_etl.transformers.base import BaseTransformer, blank_to_null
+from clif_etl.transformers.base import BaseTransformer, blank_to_null, sort_all
 
 DRAW = ["patientunitstayid", "labname", "labresultoffset"]
 ANY_UNIT = "*"
@@ -126,7 +126,7 @@ class LabsTransformer(BaseTransformer):
         )
         ref_units = load_schema("labs")["lab_reference_units"]
         collected = offset_to_dttm("labresultoffset")
-        return (
+        rows = (
             mapped.join(self.stays(), on="patientunitstayid", how="inner")
             .select(
                 "hospitalization_id",
@@ -144,3 +144,4 @@ class LabsTransformer(BaseTransformer):
             )
             .filter(pl.col("lab_value").is_not_null())
         )
+        return sort_all(rows, "hospitalization_id", "lab_collect_dttm", "lab_category")  # G-9
