@@ -4,6 +4,7 @@ import polars as pl
 
 from clif_etl import summary
 from clif_etl.pipeline import write_parquet
+from clif_etl.transformers.base import sort_distinct
 from clif_etl.validate import validate
 
 
@@ -14,6 +15,16 @@ def test_parquet_layout_does_not_depend_on_batches(tmp_path):
     write_parquet(rows.lazy(), tmp_path / "whole.parquet")
     write_parquet(batches.lazy(), tmp_path / "batches.parquet")
     assert (tmp_path / "whole.parquet").read_bytes() == (tmp_path / "batches.parquet").read_bytes()
+
+
+def test_sort_distinct_drops_exact_duplicates_only():
+    """V-8, L-13: one row of each set of identical rows is kept, nulls included; rows differing anywhere stay."""
+    lf = pl.LazyFrame({"k": ["b", "a", None, "a", "a", None], "v": [1.0, 2.0, None, 2.0, 2.5, None],
+                       "s": ["x", None, None, None, None, None]})
+    assert sort_distinct(lf, "k").collect().rows() == [("a", 2.0, None), ("a", 2.5, None), ("b", 1.0, "x"),
+                                                       (None, None, None)]
+    only_nulls = pl.LazyFrame({"k": [None, None], "v": [None, None]}, schema={"k": pl.String, "v": pl.Float64})
+    assert sort_distinct(only_nulls, "k").collect().height == 1  # the first row has no row before it
 
 
 def test_summary_lists_tied_values_by_value(tmp_path, monkeypatch):

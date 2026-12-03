@@ -23,6 +23,19 @@ def sort_all(lf: pl.LazyFrame, *first: str) -> pl.LazyFrame:
     return lf.sort(*first, *rest, nulls_last=True)
 
 
+def sort_distinct(lf: pl.LazyFrame, *first: str) -> pl.LazyFrame:
+    """`sort_all`, then drop exact duplicate rows (V-8, L-13).
+
+    Sorting by every column puts identical rows next to each other, so a row equal to the one before it is a
+    duplicate. On vitals this costs almost nothing, where `unique()` would take 2.5 times as long. Note that
+    -0.0 equals 0.0 and NaN equals NaN here; vitals and labs hold neither -0.0 nor NaN.
+    """
+    lf = sort_all(lf, *first)
+    columns = lf.collect_schema().names()
+    repeats = pl.all_horizontal([pl.col(c).eq_missing(pl.col(c).shift(1)) for c in columns])
+    return lf.filter(~(repeats & (pl.int_range(pl.len()) > 0)))
+
+
 class BaseTransformer(ABC):
     """One CLIF table. Subclasses set `name` and `sources` and implement `transform()`.
 

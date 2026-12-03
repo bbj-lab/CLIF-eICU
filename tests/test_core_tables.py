@@ -63,20 +63,65 @@ def test_unit_stays_share_one_hospital_timeline(project):
     assert set(adt["hospital_type"]) == {"academic", "community"}
 
 
-def test_unit_stays_starting_together_keep_the_longest(project, tmp_path):
-    """A-3: a zero-length unit stay that starts in the same minute as another of its hospitalization is dropped."""
+def unit_stay(base: dict, stay_id: int, start: int, length: int, unittype: str, visit: int) -> dict:
+    """A unit stay of `base`'s hospitalization that starts `start` minutes after hospital admission."""
+    hospital_discharge = base["hospitaldischargeoffset"] - base["hospitaladmitoffset"]  # minutes after admission
+    return {**base, "patientunitstayid": stay_id, "unittype": unittype, "unitvisitnumber": visit,
+            "hospitaladmitoffset": -start, "unitdischargeoffset": length,
+            "hospitaldischargeoffset": hospital_discharge - start}
+
+
+def test_zero_length_unit_stays_are_dropped(project, tmp_path):
+    """A-3: zero-length unit stays are dropped, also when they start with another unit stay."""
     blip = {**PATIENT_ROWS[0], "patientunitstayid": 99, "unittype": "SICU", "unitdischargeoffset": 0,
             "unitdischargetime24": "10:00:00"}  # lower ID, same visit number, same start as unit stay 100
-    write_staged(tmp_path / "staged", patient_rows=[blip, *PATIENT_ROWS])
-    errors, _, _, adt = build(project)
+    alone = {**PATIENT_ROWS[3], "unitdischargeoffset": 0, "unitdischargetime24": "06:00:00"}  # stay 30's only one
+    write_staged(tmp_path / "staged", patient_rows=[blip, *PATIENT_ROWS[:3], alone])
+    errors, _, hosp, adt = build(project)
     assert errors == 0
     stays = adt.filter(pl.col("hospitalization_id") == "10").sort("in_dttm")
     assert stays.select("location_name", "in_dttm", "out_dttm").rows() == [
         ("MICU", utc(2014, 1, 1, 16, 0), utc(2014, 1, 2, 16, 0)),
         ("Neuro ICU", utc(2014, 1, 3, 1, 20), utc(2014, 1, 3, 9, 40)),
     ]
+    assert "30" not in adt["hospitalization_id"].to_list() and "30" in hosp["hospitalization_id"].to_list()
     issues = pl.read_csv(load_config(project).output_path / "clif_adt_validation.csv")
     assert issues.filter(pl.col("check") == "duplicate_key").height == 0
+
+
+def test_consecutive_stays_in_one_location_are_merged(project, tmp_path):
+    """A-5: a unit stay that starts when the previous one ends, in the same location, extends it."""
+    h20 = PATIENT_ROWS[2]  # CTICU from 30 to 630 minutes after hospital admission at 2015-01-02 05:50 UTC
+    rows = [
+        *PATIENT_ROWS,
+        unit_stay(h20, 201, 630, 60, "CSICU", 2),    # same location_type, another location_name: kept apart
+        unit_stay(h20, 202, 690, 0, "CSICU", 3),     # zero length: dropped (A-3)
+        unit_stay(h20, 203, 690, 120, "CSICU", 4),   # continues 201
+        unit_stay(h20, 204, 810, 30, "CSICU", 5),    # continues 203
+        unit_stay(h20, 205, 900, 30, "CSICU", 6),    # after a gap: kept apart
+    ]
+    write_staged(tmp_path / "staged", patient_rows=rows)
+    errors, _, _, adt = build(project)
+    assert errors == 0
+    stays = adt.filter(pl.col("hospitalization_id") == "20").sort("in_dttm")
+    admit = utc(2015, 1, 2, 5, 50)
+    minutes = lambda c: ((pl.col(c) - admit).dt.total_minutes())  # noqa: E731
+    assert stays.select("location_name", minutes("in_dttm"), minutes("out_dttm")).rows() == [
+        ("CTICU", 30, 630), ("CSICU", 630, 840), ("CSICU", 900, 930)]
+    assert set(stays["location_type"]) == {"cardiothoracic_surgical_icu"}
+    assert adt.filter(pl.col("hospitalization_id") != "20").height == 3  # other hospitalizations unchanged
+
+
+def test_stays_ending_before_they_start_are_not_merged(project, tmp_path):
+    """H-5: a unit stay that ends before it starts is kept as recorded, even where it would continue another."""
+    h20 = PATIENT_ROWS[2]
+    write_staged(tmp_path / "staged", patient_rows=[*PATIENT_ROWS, unit_stay(h20, 201, 630, -10, "CTICU", 2)])
+    errors, _, _, adt = build(project)
+    assert errors == 0
+    stays = adt.filter(pl.col("hospitalization_id") == "20").sort("in_dttm")
+    admit = utc(2015, 1, 2, 5, 50)
+    minutes = lambda c: ((pl.col(c) - admit).dt.total_minutes())  # noqa: E731
+    assert stays.select(minutes("in_dttm"), minutes("out_dttm")).rows() == [(30, 630), (630, 620)]
 
 
 def test_patient_prefers_informative_values_and_records_death(project):

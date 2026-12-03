@@ -1,6 +1,6 @@
-# CLIF adt <- eICU v2.0 patient + hospital tables, one row per ICU unit stay. Of unit stays of one
-# hospitalization that start in the same minute, only the longest is kept (A-3).
-# eICU contains only ICU stays: time on wards, in the ED or in the OR is not recorded. See DECISIONS.md (A-1 ... A-4).
+# CLIF adt <- eICU v2.0 patient + hospital tables: the ICU unit stays, without zero-length stays (A-3). A unit stay
+# that starts when the previous one ends, in the same location, is merged into it (A-5).
+# eICU contains only ICU stays: time on wards, in the ED or in the OR is not recorded. See DECISIONS.md (A-1 ... A-5).
 
 location_category: icu
 

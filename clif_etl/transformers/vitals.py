@@ -1,7 +1,7 @@
 import polars as pl
 
 from clif_etl.timeline import offset_to_dttm
-from clif_etl.transformers.base import BaseTransformer, blank_to_null, sort_all
+from clif_etl.transformers.base import BaseTransformer, blank_to_null, sort_distinct
 
 LABEL, NAME, VALUE = "nursingchartcelltypevallabel", "nursingchartcelltypevalname", "nursingchartvalue"
 STAY, OFFSET = "patientunitstayid", "offset"
@@ -37,7 +37,8 @@ class VitalsTransformer(BaseTransformer):
             "vital_value",
             "meas_site_name",
         )
-        return sort_all(rows, "hospitalization_id", "recorded_dttm", "vital_category")  # G-9
+        # G-9, V-8: sorted by every column, without exact duplicates; different values at one time are kept.
+        return sort_distinct(rows, "hospitalization_id", "recorded_dttm", "vital_category")
 
     def _charted(self) -> pl.LazyFrame:
         spec = self.mapping["nurse_charting"]

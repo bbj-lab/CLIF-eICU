@@ -7,6 +7,7 @@ import yaml
 
 from clif_etl.config import load_config
 from clif_etl.pipeline import run_pipeline
+from tests import conftest
 from tests.conftest import REPO
 
 ADMIT = datetime(2014, 1, 1, 14, 0, tzinfo=timezone.utc)  # hospital admission of unit stay 100
@@ -93,6 +94,31 @@ def test_labs(project):
     assert by("WBC x 1000")["lab_value_numeric"].to_list() == [10.2]
     assert "Hct" not in labs["lab_name"].to_list()
     assert by("chloride").height == 0  # empty result (G-8)
+    assert labs.height == 15
+
+
+def test_exact_duplicates_are_dropped(project, monkeypatch):
+    """V-8, L-13: a second unit stay starting with unit stay 100 repeats its admission measures, a heart rate and
+    a sodium draw. The copies are exact duplicates and give no rows; a different value at the same time is kept."""
+    monkeypatch.setitem(conftest.MEASURES, 99, conftest.MEASURES[100])
+    twin = {**conftest.PATIENT_ROWS[0], "patientunitstayid": 99, "unitdischargeoffset": 0,
+            "unitdischargetime24": "10:00:00"}
+    staged = load_config(project).staged_path
+    conftest.write_staged(staged, patient_rows=[twin, *conftest.PATIENT_ROWS])
+    charted = [conftest.NC(99, 60, "Heart Rate", "Heart Rate", "88"),   # as charted in unit stay 100
+               conftest.NC(99, 60, "Heart Rate", "Heart Rate", "90")]   # another value: kept
+    pl.DataFrame([*conftest.NURSE_CHARTING_ROWS, *charted]).write_parquet(staged / "nurseCharting.parquet")
+    sodium = {**conftest.LAB(30, "sodium", 138.0, "138", "mmol/L", 90), "patientunitstayid": 99}
+    pl.DataFrame([*conftest.LAB_ROWS, sodium]).write_parquet(staged / "lab.parquet")
+    errors, v = build(project, "vitals")
+    assert errors == 0
+    h10 = v.filter(pl.col("hospitalization_id") == "10")
+    admission = h10.filter(pl.col("vital_name").str.starts_with("admission")).sort("vital_category")
+    assert admission.select("vital_category", "vital_value").rows() == [("height_cm", 170.0), ("weight_kg", 80.0)]
+    assert sorted(h10.filter(pl.col("vital_category") == "heart_rate")["vital_value"]) == [88.0, 90.0]
+    errors, labs = build(project, "labs")
+    assert errors == 0
+    assert labs.filter(pl.col("lab_name") == "sodium")["lab_value"].to_list() == ["138"]
     assert labs.height == 15
 
 

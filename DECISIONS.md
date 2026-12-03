@@ -23,18 +23,18 @@ This file records every design and mapping choice in the eICU-CRD v2.0 → CLIF 
 **G-8 Empty text is missing (Adopted, 2026-12-02).** eICU quotes empty fields, so the prepared Parquet holds a missing text value as an empty string, not a null. Empty or all-blank text is read as missing wherever a text is mapped or copied: by every YAML value map, whose `missing:` value then applies; by the patient's sex and race/ethnicity and the hospitalization's admit source and discharge location; by lab result texts; and by the temperature site. *Before this fix:* 42,628 `admission_type_name`, 1,697 `discharge_name`, 1,733 `race_name` and `ethnicity_name`, 98 `sex_name`, 159 `lab_value` and 6 `meas_site_name` values were empty strings, and the 1,697 hospitalizations without a discharge location were `Other` instead of `Missing` (H-4). No output now holds an empty string. *Found by:* the audit of the earlier eICU–CLIF attempt (`eICU_CLIF_audit_report.md`), whose NULL counts revealed the difference.
 
 **G-9 Reproducible files (Adopted, 2026-12-03).** The same prepared input gives byte-identical output files, at any thread count, with one Polars version. Polars 2.2 runs queries on its streaming engine, which processes batches in parallel. The order of joined and grouped rows, the batch sizes, and the order in which partial float sums are added change with the thread count and from run to run. Values never depended on that order (G-5), but the files did. So:
-- Every table is sorted before it is written: by its key where the key is unique, and `vitals` and `labs`, whose rows can share a key, by the key and then every other column (`sort_all` in `transformers/base.py`). Only identical rows can tie.
+- Every table is sorted before it is written: by its key where the key is unique, and `vitals` and `labs`, whose rows can share a key, by the key and then every other column. Identical rows are the only ones that could tie, and they are then dropped (`sort_distinct` in `transformers/base.py`; V-8, L-13).
 - Parquet files are written in row groups of 512² rows, not in the engine's batches. This applies to the CLIF outputs and to the prepared copies.
 - Summaries list values with equal counts by value, so the same values make the 200-value cut. Numeric means are taken over one contiguous chunk of the column. Validation reports list tied not-permissible values by value, and wrong lab units by category and unit.
 
-*Before this fix:* runs of the full data at 4 and 15 threads gave the same rows, but `vitals` and `labs` came out in different orders and up to 13 of the 16 tables as different files. Summaries listed different `code_status_name`, `med_route_name` and `meas_site_name` values among those tied at the cut. Means differed in their last bits, which the four printed decimals hide except at a rounding boundary. *After:* three runs at 4 and 15 threads gave identical files, all 48 of them, with the same rows as before; only `vitals` and `labs` changed order. *Cost:* sorting `vitals` and `labs` lengthens a full run from 29 to 36 seconds and raises its peak memory from 10.2 to 13.1 GB (maximum resident set size, `POLARS_MAX_THREADS=4`). *Not covered:* the manifest's `prepared_at` and the log times. Prepared copies made before this fix hold the same rows; `prepare --force` rewrites them in the new layout.
+*Before this fix:* runs of the full data at 4 and 15 threads gave the same rows, but `vitals` and `labs` came out in different orders and up to 13 of the 16 tables as different files. Summaries listed different `code_status_name`, `med_route_name` and `meas_site_name` values among those tied at the cut. Means differed in their last bits, which the four printed decimals hide except at a rounding boundary. *After:* three runs at 4 and 15 threads gave identical files, all 48 of them, with the same rows as before; only `vitals` and `labs` changed order. *Cost:* sorting `vitals` and `labs` lengthens a full run from 29 to 36 seconds and raises its peak memory from 10.2 to 13.1 GB (maximum resident set size, `POLARS_MAX_THREADS=4`). *Not covered:* the manifest's `prepared_at` and the log times. Prepared copies made before this fix hold the same rows; `prepare --force` rewrites them in the new layout. *Amended 2026-12-03:* exact duplicate rows of `vitals` and `labs` are now dropped in the same pass (V-8, L-13). Runs at 4 and 15 threads again gave identical files, all 48 of them.
 
 ## T: Identifiers and time
 
 **T-1 Identifiers (Approved, 2026-12-01).**
 - `patient_id` = `uniquepid` (139,367 patients).
 - `hospitalization_id` = `patienthealthsystemstayid` (166,355 hospital stays).
-- Each `patientunitstayid` (200,859 ICU stays) is one ADT row, except for 577 unit stays that start in the same minute as a longer unit stay of their hospitalization (A-3).
+- ADT rows come from the 200,859 ICU unit stays (`patientunitstayid`). The 1,211 zero-length unit stays are dropped (A-3), and a unit stay that starts when the previous one ends, in the same location, is merged into it (20,699 stays; A-5). That leaves 178,949 rows (amended 2026-12-03).
 
 *Why:* CLIF hospitalizations are hospital encounters. Hospital-level fields agree across all unit stays of a health-system stay, so it is a clean key.
 
@@ -72,6 +72,11 @@ This file records every design and mapping choice in the eICU-CRD v2.0 → CLIF 
 - 2,468 unit stays, in 2,449 hospitalizations (1.5%), end after their hospital discharge in the source: a median 21 minutes later, 73% within an hour, p90 189 minutes. They are kept as recorded as well.
 - *Checked against the audit of the earlier attempt (2026-12-02):* its error 7, a discharge bug, put 28.9% of that attempt's hospitalizations before their last ICU discharge and 5.65% of its vitals rows after discharge. Here the 1.5% above are the source's own, and 0.040% of vitals rows and 0.053% of lab rows fall after discharge.
 
+**H-6 Patients under 18 are kept (Approved, 2026-12-03).** 476 hospitalizations, of 437 patients, have an `age_at_admission` under 18: 355 are aged 15–17, and 18 are aged 0. The ETL guide drops encounters under 18 or over 120 years (hospitalization, step 4). The project owner decided to keep them and to note it here.
+- These hospitalizations hold 480 ADT, 175,912 vitals, 40,639 lab, 40,721 assessment, 11,605 respiratory support, 3,163 continuous and 1,912 intermittent medication, and 1,596 diagnosis rows. `code_status` holds 471 rows for these patients.
+- *To apply the guide's rule:* drop the hospitalizations with `age_at_admission < 18`, and drop the other tables' rows by `hospitalization_id`. That leaves 425 of the 437 patients with no hospitalization.
+- No hospitalization is over 120. The 84 hospitalizations without an age (H-2) are kept.
+
 ## A: adt
 
 **A-1 ICU stays only (Approved, 2026-12-01).** eICU records no ward, ED or OR stays. *Rejected for now:* inferring those segments from admit sources and discharge locations.
@@ -80,9 +85,20 @@ This file records every design and mapping choice in the eICU-CRD v2.0 → CLIF 
 
 *Why Neuro ICU → `mixed_neuro_icu`:* the mCIDE defines `neuro_icu` as "Medical patients with neurological critical illness" and `mixed_neuro_icu` as "Medical and surgical patients with neurological critical illness". Of eICU's 14,451 Neuro ICU unit stays, 27.1% are operative admissions (APACHE) and 68.9% have a neurological admission diagnosis. That surgical share is above Med-Surg ICU (14.6%) and between CCU-CTICU (22.7%) and SICU (37.6%). *Rejected:* `neuro_icu`, the earlier attempt's choice, which this mapping first copied; `neurosurgical_icu`, since most Neuro ICU stays are not operative.
 
-**A-3 Unit stays that start together (Adopted, amended 2026-12-02).** Of unit stays of one hospitalization that start in the same minute, only one row is kept: the longest stay, then the lowest `unitvisitnumber`, then the lowest `patientunitstayid` (G-5). This drops 577 rows from 534 minutes. Every dropped row is a zero-length unit stay (admission and discharge in the same minute); with them gone, (`hospitalization_id`, `in_dttm`), clifpy's composite key, is unique. *Why:* a zero-length stay adds no ICU time, and the duplicate key fans out joins on it. *Kept:* the other 634 zero-length unit stays, 71 of them the only stay of their hospitalization, and 2 unit stays that end before they start (−158 and −7,687 minutes), which validation reports (G-3). *Rejected:* keeping all rows (the first version of A-3), which left 577 duplicate keys; dropping every zero-length stay, which would leave 71 hospitalizations without an ADT row.
+**A-3 Zero-length unit stays are dropped (Approved, 2026-12-03; earlier versions 2026-12-01 and 2026-12-02).** The 1,211 unit stays that end in the minute they start (`in_dttm == out_dttm`) are dropped, as step 4a of the ETL guide's ADT section asks. After that, no two unit stays of a hospitalization start in the same minute, so clifpy's composite key (`hospitalization_id`, `in_dttm`) is unique. If two did, the longest would be kept, then the one with the lowest `unitvisitnumber`, then the lowest `patientunitstayid` (G-5). The 2 unit stays that end before they start (−158 and −7,687 minutes) are kept, and validation reports them (G-3, H-5). *Why:* the project owner chose to follow the guide. A zero-length stay adds no ICU time.
+- *Consequence:* 71 hospitalizations whose only unit stay is zero-length have no ADT row. 61 patients have no ADT row in any of their hospitalizations. The other tables keep these hospitalizations' rows: 13,117 vitals, 4,635 lab, 3,849 assessment, 968 respiratory support, 491 intermittent and 55 continuous medication, and 58 diagnosis rows. The guide keeps a patient in `patient` and `code_status` only if one of their hospitalizations is in ADT. This conversion keeps every patient, so these 61 patients remain in both tables, with 29 `code_status` rows (CS-14).
+- *Earlier versions:* the first version kept every unit stay, which left 577 duplicate keys. The version of 2026-12-02 dropped only the 577 zero-length stays that start in the same minute as a longer stay. It kept the other 634, including the 71 that are their hospitalization's only stay.
+- *Not adopted:* keeping those 71 stays, so that every hospitalization has an ADT row.
 
-**A-4 Step-down unit stays stay ICU rows (Approved, 2026-12-03).** eICU's `unitstaytype` "stepdown/other" marks 25,239 unit stays (12.6%, 5.3% of ICU time). Most continue a previous stay as a lower level of care in the same unit: 18,583 of the 19,036 that follow another stay start at its discharge minute, 18,844 are in the same unit type, and 18,526 follow a stay discharged to "Step-Down Unit (SDU)". They stay `location_category` `icu`, with their unit's `location_type`. *Why:* the patient remains in an eICU-monitored unit whose `unittype` is an ICU, and "stepdown/other" also covers other reasons for a new unit stay. *Consequence:* ICU length of stay includes this step-down time, and one ICU episode can appear as consecutive rows. *Rejected:* `location_category` `stepdown`, since `location_type` lists only ICU types and would be null; merging consecutive rows, which hides the change in level of care.
+**A-4 Step-down unit stays stay ICU rows (Approved, 2026-12-03).** eICU's `unitstaytype` "stepdown/other" marks 25,239 unit stays (12.6%, 5.3% of ICU time). Most continue a previous stay as a lower level of care in the same unit: 18,583 of the 19,036 that follow another stay start at its discharge minute, 18,844 are in the same unit type, and 18,526 follow a stay discharged to "Step-Down Unit (SDU)". They stay `location_category` `icu`, with their unit's `location_type`. *Why:* the patient remains in an eICU-monitored unit whose `unittype` is an ICU, and "stepdown/other" also covers other reasons for a new unit stay. *Consequence:* ICU length of stay includes this step-down time. A step-down stay that starts when the previous stay ends, in the same location, is merged into that stay (A-5), so ADT no longer shows 17,845 of these changes in level of care. *Rejected:* `location_category` `stepdown`, since `location_type` lists only ICU types and would be null. *Amended 2026-12-03:* this entry first rejected merging consecutive rows, because merging hides the change in level of care. The project owner chose to follow the ETL guide and merge them (A-5).
+
+**A-5 Consecutive stays in one location are merged (Approved, 2026-12-03).** Some unit stays start in the minute the previous row of their hospitalization ends, with the same `hospital_id`, `hospital_type`, `location_name`, `location_category` and `location_type`. Such a stay is merged into that row, which then ends when the stay ends (step 4c of the ETL guide's ADT section). 20,699 unit stays in 17,912 hospitalizations are merged. That leaves 178,949 rows, 1.08 per hospitalization (1.20 before), and total ICU time is unchanged.
+- By eICU's `unitstaytype`, the merged stays are 17,845 step-down stays (86%; A-4), 1,116 readmissions, 1,004 transfers and 734 admissions.
+- eICU gives no unit names, so `location_name` is the unit type. As a result, 1,151 merges join two different units (`wardid`) of the same type; 997 of them are transfers.
+- Stays separated by a gap are not merged, since the patient was somewhere eICU does not record (A-1). Neither are the 2 stays that end before they start (H-5).
+- No two rows of a hospitalization overlap, so the guide's step 4b (fix overlapping intervals) changes nothing.
+
+*Why:* the guide asks for it, and the project owner chose to follow it. *Consequence:* ADT shows neither a change in level of care within a unit (A-4) nor a transfer between two units of the same type; eICU's `unitstaytype` and `wardid` still record both. *Not adopted:* merging only within one unit (`wardid`), which would keep 1,151 more rows.
 
 ## V: vitals
 
@@ -107,7 +123,7 @@ This file records every design and mapping choice in the eICU-CRD v2.0 → CLIF 
 **V-5 No range filtering (Adopted).** Values are kept as charted; charted text that is not a plain number is dropped. Validation reports values outside clifpy's plausible ranges as warnings. *Why:* outlier handling is an analysis choice, and clifpy provides it. *Rejected:* MIT-LCP-style range filters inside the ETL.
 
 **V-6 Height and weight (Adopted; weights amended 2026-12-02).** Values ≤ 0 mean "not recorded" and are dropped.
-- Admission height and weight come from the patient table, per unit stay, timed at unit admission (184,125 weights, 196,601 heights).
+- Admission height and weight come from the patient table, per unit stay, timed at unit admission: 183,832 weights and 196,059 heights. 293 weights and 542 heights are dropped because they repeat the values of another unit stay of the same hospitalization that starts in the same minute (V-8).
 - Charted body weights come from the intake/output flowsheet, `intakeOutput` "Bodyweight (kg)", at `intakeoutputoffset`: 438,752 rows in 109,928 unit stays, `vital_name` "Bodyweight (kg)". "Bodyweight (lb)" is the same weight in pounds at the same time (all but 20 of 438,755 rows) and is not read.
 - The patient table's `dischargeweight` is not read. In all 109,895 unit stays that have one, it equals the stay's last "Bodyweight (kg)" row. That row was charted a median 10.6 hours before unit discharge, and 28% of them (30,961) after it (p10 −83.9 h, p90 51.1 h). Timed at unit discharge, the copy put that weight at the wrong time.
 
@@ -115,7 +131,13 @@ This file records every design and mapping choice in the eICU-CRD v2.0 → CLIF 
 
 **V-7 Observation time (Adopted).** `recorded_dttm` = `nursingchartoffset`, the observation time, not `nursingchartentryoffset` (entry time).
 
-**V-8 Duplicates (Adopted).** Repeated charting of the same item at the same time (201 of 104M stay/time/item keys) is not removed.
+**V-8 Exact duplicates are dropped (Approved, 2026-12-03).** A row that equals another row in every column is dropped: 1,032 rows.
+- 835 are admission heights and weights that repeat those of another unit stay of the same hospitalization that starts in the same minute (V-6).
+- 197 are charted vitals recorded twice at the same minute with the same value. 110 of these are in hospitalizations with a single unit stay.
+- Rows that differ in value are kept: 72 combinations of hospitalization, time and `vital_name` hold two different values.
+- An admission weight and a charted weight with the same value differ in `vital_name` and time, so both are kept (V-6).
+
+*Why:* the final cleanup step of the ETL guide removes duplicate rows. *Before:* repeated charting was not removed.
 
 ## L: labs
 
@@ -174,6 +196,8 @@ The ventilator settings charted in the lab table (FiO2, PEEP, TV, Vent Rate, Pre
 - It mapped `bedside glucose` to `glucose` (not a CLIF category) and urine creatinine to serum `creatinine`.
 - It referred to `INR`, `ferritin`, `procalcitonin` and `D-dimer`, which never matched an eICU lab name. INR, for one, is called `PT - INR`.
 - It used non-2.1 categories and converted no units.
+
+**L-13 Exact duplicates are dropped (Approved, 2026-12-03).** A row that equals another row in every column is dropped: 107 rows in 30 hospitalizations. Within one unit stay, L-2 already leaves one row per draw, so each dropped row is a draw that two unit stays of a hospitalization both hold, with the same result and result time. Copies that differ are kept: 289 pairs of rows share a hospitalization, lab name and collection time. 112 of these pairs differ only in the result time and 177 in the value. *Why:* the final cleanup step of the ETL guide removes duplicate rows.
 
 ## MC: medication_admin_continuous
 
@@ -807,7 +831,7 @@ eICU has no ICD codes for DNR status or palliative care. *Rejected:* treating th
 
 Analyses that attribute code status to a hospitalization should exclude patients whose `clif_hospitalization` intervals overlap. *Rejected:* dropping these patients, who are selected by having limitations; computing changes over a patient's pooled rows, which drops a hospitalization's first status when another hospitalization charted the same status just before.
 
-**CS-14 Coverage and unused categories (Adopted).** The ETL guide's inpatient filter removes nothing, since every eICU unit stay is an ICU stay in ADT. 5,991 hospitalizations (4,493 patients) have no Care Limitation charting and get no rows. No `Presume Full` is invented. `DNAR`, `UDNR` and `DNAR/DNI` have no eICU equivalent.
+**CS-14 Coverage and unused categories (Adopted; amended 2026-12-03).** The ETL guide keeps code status only for patients with a `hospitalization_id` in ADT. This conversion applies no such filter. 61 patients have no ADT row because their only unit stays are zero-length (A-3), and they keep their 29 rows. 5,991 hospitalizations (4,493 patients) have no Care Limitation charting and get no rows. No `Presume Full` is invented. `DNAR`, `UDNR` and `DNAR/DNI` have no eICU equivalent.
 
 **CS-15 Earlier mapping not reused (Adopted).** Its entry `Do Not resuscitate` never matched the source value `Do not resuscitate`, so all 35,679 DNR rows came out as `other`. It also mapped No cardioversion to `dnr`, missed No blood draws, used snake-case values, and mapped item by item.
 

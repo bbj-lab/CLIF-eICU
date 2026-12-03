@@ -1,4 +1,4 @@
-# CLIF labs <- eICU v2.0 lab table. See DECISIONS.md (L-1 ... L-12).
+# CLIF labs <- eICU v2.0 lab table. See DECISIONS.md (L-1 ... L-13).
 #
 # Values: the number in labresulttext (the value as reported) is converted from its reported unit
 # (labmeasurenameinterface, compared lower-case with spaces collapsed) to the CLIF 2.1 reference unit.

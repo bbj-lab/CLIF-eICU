@@ -2,7 +2,7 @@ import polars as pl
 
 from clif_etl.conform import load_schema
 from clif_etl.timeline import offset_to_dttm
-from clif_etl.transformers.base import BaseTransformer, blank_to_null, sort_all
+from clif_etl.transformers.base import BaseTransformer, blank_to_null, sort_distinct
 
 DRAW = ["patientunitstayid", "labname", "labresultoffset"]
 ANY_UNIT = "*"
@@ -69,7 +69,7 @@ def unit_table(items: list[dict]) -> tuple[pl.DataFrame, pl.DataFrame]:
 
 
 class LabsTransformer(BaseTransformer):
-    """CLIF labs from the eICU lab table (see mappings/labs.yaml and DECISIONS.md L-1 ... L-12)."""
+    """CLIF labs from the eICU lab table (see mappings/labs.yaml and DECISIONS.md L-1 ... L-13)."""
 
     name = "labs"
     sources = ("lab",)
@@ -144,4 +144,5 @@ class LabsTransformer(BaseTransformer):
             )
             .filter(pl.col("lab_value").is_not_null())
         )
-        return sort_all(rows, "hospitalization_id", "lab_collect_dttm", "lab_category")  # G-9
+        # G-9, L-13: sorted by every column, without exact duplicates.
+        return sort_distinct(rows, "hospitalization_id", "lab_collect_dttm", "lab_category")
