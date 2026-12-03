@@ -57,10 +57,26 @@ def test_recorded_clock_times_are_reproduced(project):
 def test_unit_stays_share_one_hospital_timeline(project):
     _, _, _, adt = build(project)
     stays = adt.filter(pl.col("hospitalization_id") == "10").sort("in_dttm")
-    assert stays["location_type"].to_list() == ["medical_icu", "neuro_icu"]
+    assert stays["location_type"].to_list() == ["medical_icu", "mixed_neuro_icu"]  # A-2
     # second unit stay starts 2,120 minutes after the hospital admission at 14:00 UTC
     assert stays["in_dttm"][1] == utc(2014, 1, 3, 1, 20)
     assert set(adt["hospital_type"]) == {"academic", "community"}
+
+
+def test_unit_stays_starting_together_keep_the_longest(project, tmp_path):
+    """A-3: a zero-length unit stay that starts in the same minute as another of its hospitalization is dropped."""
+    blip = {**PATIENT_ROWS[0], "patientunitstayid": 99, "unittype": "SICU", "unitdischargeoffset": 0,
+            "unitdischargetime24": "10:00:00"}  # lower ID, same visit number, same start as unit stay 100
+    write_staged(tmp_path / "staged", patient_rows=[blip, *PATIENT_ROWS])
+    errors, _, _, adt = build(project)
+    assert errors == 0
+    stays = adt.filter(pl.col("hospitalization_id") == "10").sort("in_dttm")
+    assert stays.select("location_name", "in_dttm", "out_dttm").rows() == [
+        ("MICU", utc(2014, 1, 1, 16, 0), utc(2014, 1, 2, 16, 0)),
+        ("Neuro ICU", utc(2014, 1, 3, 1, 20), utc(2014, 1, 3, 9, 40)),
+    ]
+    issues = pl.read_csv(load_config(project).output_path / "clif_adt_validation.csv")
+    assert issues.filter(pl.col("check") == "duplicate_key").height == 0
 
 
 def test_patient_prefers_informative_values_and_records_death(project):
@@ -85,3 +101,39 @@ def test_results_do_not_depend_on_row_order(project, tmp_path):
 def test_unknown_table_names_are_rejected(project):
     with pytest.raises(SystemExit, match="patinet"):
         run_pipeline(load_config(project), tables=["patinet"])
+
+
+@pytest.mark.parametrize("table, decision", [("patient_procedures", "PP-1"), ("microbiology_nonculture", "MN-1")])
+def test_unavailable_tables_say_why(project, table, decision):
+    with pytest.raises(SystemExit, match=f"not available from eICU.*{decision}"):
+        run_pipeline(load_config(project), tables=[table])
+
+
+def test_empty_text_is_missing(project, tmp_path):
+    """G-8: eICU writes a missing text value as an empty string."""
+    rows = [dict(r) for r in PATIENT_ROWS]
+    rows[0].update(gender="", ethnicity="")                                # unit stay 100, first of patient 001-1
+    rows[1].update(gender="Unknown", ethnicity="Other/Unknown")             # unit stay 101
+    rows[3].update(hospitaladmitsource="", hospitaldischargelocation="")    # hospitalization 30
+    write_staged(tmp_path / "staged", patient_rows=rows)
+    errors, pat, hosp, _ = build(project)
+    assert errors == 0
+    p1 = pat.filter(pl.col("patient_id") == "001-1").row(0, named=True)
+    assert (p1["sex_name"], p1["race_name"], p1["ethnicity_name"]) == ("Unknown", "Other/Unknown", "Other/Unknown")
+    h30 = hosp.filter(pl.col("hospitalization_id") == "30").row(0, named=True)
+    assert (h30["admission_type_name"], h30["discharge_name"]) == (None, None)
+    assert (h30["admission_type_category"], h30["discharge_category"]) == ("other", "Missing")
+
+
+def test_end_before_start_is_reported(project, tmp_path):
+    """H-5: a hospital or unit stay that ends before it starts is kept and reported."""
+    rows = [dict(r) for r in PATIENT_ROWS]
+    rows[3].update(hospitaldischargeoffset=-10, unitdischargeoffset=-10)  # hospitalization 30 ends 10 minutes early
+    write_staged(tmp_path / "staged", patient_rows=rows)
+    errors, _, hosp, adt = build(project)
+    assert errors == 0 and hosp.height == 3 and adt.height == 4
+    output = load_config(project).output_path
+    for table, column in [("hospitalization", "discharge_dttm"), ("adt", "out_dttm")]:
+        issues = pl.read_csv(output / f"clif_{table}_validation.csv")
+        assert issues.filter(pl.col("check") == "end_before_start").select("severity", "column", "count").rows() == [
+            ("warning", column, 1)]

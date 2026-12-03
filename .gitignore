@@ -1,6 +1,8 @@
 # Data (credentialed; never commit)
 data/
 output/
+# Design drafts and reference copies (aggregate figures from eICU; not for sharing)
+work/
 *.parquet
 *.csv.gz
 

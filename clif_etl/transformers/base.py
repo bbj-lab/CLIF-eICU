@@ -8,6 +8,12 @@ from clif_etl.config import PipelineConfig
 from clif_etl import timeline
 
 
+def blank_to_null(column: str | pl.Expr) -> pl.Expr:
+    """G-8: eICU writes a missing text value as an empty string; empty or all-blank text reads as null."""
+    expr = pl.col(column) if isinstance(column, str) else column
+    return pl.when(expr.cast(pl.String).str.strip_chars() != "").then(expr)
+
+
 class BaseTransformer(ABC):
     """One CLIF table. Subclasses set `name` and `sources` and implement `transform()`.
 
@@ -41,18 +47,26 @@ class BaseTransformer(ABC):
         """Unit-stay lookup with CLIF ids and the hospitalization time anchor (see timeline.py)."""
         return timeline.stays(self.config.staged_path, self.config.timestamps)
 
+    def require_keys(self, spec: dict, keys: set[str], where: str = "top level") -> None:
+        """G-6: a mapping section must have exactly the keys the transformer reads."""
+        unknown, missing = set(spec) - keys, keys - set(spec)
+        if unknown or missing:
+            raise ValueError(f"{self.name}.yaml {where}: unexpected keys {sorted(unknown, key=str)}, "
+                             f"missing keys {sorted(missing)}")
+
     def value_map(self, key: str, column: str | pl.Expr) -> pl.Expr:
         """Map source values with the YAML spec `mapping[key]` = {map: {...}, default: ..., missing: ...}.
 
-        `missing` gives the value for null source values; `default` the value for
-        source values not listed in `map`. Without `default`, unlisted values raise.
+        `missing` gives the value for missing source values: null, empty or all-blank (G-8);
+        `default` the value for source values not listed in `map`. Without `default`, unlisted
+        values raise.
         """
         spec = self.mapping[key]
-        expr = pl.col(column) if isinstance(column, str) else column
+        source = blank_to_null(column)
         kwargs = {"default": spec["default"]} if "default" in spec else {}
-        mapped = expr.replace_strict(spec["map"], return_dtype=pl.String, **kwargs)
+        mapped = source.replace_strict(spec["map"], return_dtype=pl.String, **kwargs)
         if "missing" in spec:
-            mapped = pl.when(expr.is_null()).then(pl.lit(spec["missing"])).otherwise(mapped)
+            mapped = pl.when(source.is_null()).then(pl.lit(spec["missing"])).otherwise(mapped)
         unknown_keys = set(spec) - {"map", "default", "missing"}
         if unknown_keys:  # e.g. a YAML `null:` key, which parses as None rather than "null"
             raise ValueError(f"{self.name}.yaml {key}: unexpected keys {sorted(unknown_keys, key=str)}")

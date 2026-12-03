@@ -1,4 +1,4 @@
-# CLIF vitals <- eICU v2.0. See DECISIONS.md (V-1 ... V-6).
+# CLIF vitals <- eICU v2.0. See DECISIONS.md (V-1 ... V-8).
 #
 # Charted vitals come from nurseCharting: nurse-documented or nurse-validated interfaced values,
 # the equivalent of the flowsheet vitals other CLIF sites use, and the source MIT-LCP's own
@@ -30,11 +30,18 @@ nurse_charting:
   temperature_location: {label: Temperature, name: Temperature Location}
 
 # Height and weight recorded on the patient table, per ICU unit stay. Values <= 0 mean
-# "not recorded" and are dropped (V-6).
+# "not recorded" and are dropped (V-6). time: unit_admission or unit_discharge.
 patient_measures:
   - {column: admissionheight, vital_category: height_cm, time: unit_admission}
   - {column: admissionweight, vital_category: weight_kg, time: unit_admission}
-  - {column: dischargeweight, vital_category: weight_kg, time: unit_discharge}
+  # Not read: dischargeweight. It is the unit stay's last intake/output body weight (109,895 of 109,895),
+  # charted a median 10.6 hours before unit discharge, and that row is read below at its own time (V-6).
+
+# Measurements charted in the intake/output flowsheet (intakeOutput.cellpath, matched exactly), at
+# intakeoutputoffset; vital_name is the cell label. Values <= 0 mean "not recorded" and are dropped (V-6).
+intake_output:
+  - {cellpath: "flowsheet|Flowsheet Cell Labels|I&O|Weight|Bodyweight (kg)", vital_category: weight_kg}  # 438,834 rows
+  # Not read: "...|Weight|Bodyweight (lb)", the same weight in pounds at the same time (all but 20 of 438,755 rows).
 
 # Unvalidated 5-minute bedside-monitor medians. Off by default (V-1); set enabled: true to add
 # them, distinguishable by vital_name "<table>: <column>".

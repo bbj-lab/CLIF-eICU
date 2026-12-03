@@ -1,7 +1,7 @@
 import polars as pl
 
 from clif_etl.timeline import offset_to_dttm
-from clif_etl.transformers.base import BaseTransformer
+from clif_etl.transformers.base import BaseTransformer, blank_to_null
 
 # Deterministic order of a patient's unit stays when picking one value per patient.
 STAY_ORDER = ["hospitaldischargeyear", "unitvisitnumber", "patientunitstayid"]
@@ -21,8 +21,10 @@ class PatientTransformer(BaseTransformer):
     def transform(self) -> pl.LazyFrame:
         m = self.mapping
         p = self.scan("patient").select(
-            "patientunitstayid", "gender", "ethnicity", "hospitaldischargeyear",
-            "hospitaldischargestatus", "hospitaldischargeoffset",
+            "patientunitstayid",
+            blank_to_null("gender").alias("gender"),  # G-8: an empty value is missing
+            blank_to_null("ethnicity").alias("ethnicity"),
+            "hospitaldischargeyear", "hospitaldischargestatus", "hospitaldischargeoffset",
         )
         died = pl.col("hospitaldischargestatus") == m["death_status"]
         per_patient = (

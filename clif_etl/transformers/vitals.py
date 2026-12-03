@@ -1,7 +1,7 @@
 import polars as pl
 
 from clif_etl.timeline import offset_to_dttm
-from clif_etl.transformers.base import BaseTransformer
+from clif_etl.transformers.base import BaseTransformer, blank_to_null
 
 LABEL, NAME, VALUE = "nursingchartcelltypevallabel", "nursingchartcelltypevalname", "nursingchartvalue"
 STAY, OFFSET = "patientunitstayid", "offset"
@@ -15,18 +15,18 @@ def _number(col: str) -> pl.Expr:
 
 
 class VitalsTransformer(BaseTransformer):
-    """CLIF vitals from charted nurseCharting values, patient height/weight and, optionally,
-    the unvalidated monitor tables (see mappings/vitals.yaml and DECISIONS.md V-1 ... V-6)."""
+    """CLIF vitals from charted nurseCharting values, patient height/weight, charted intake/output body
+    weights and, optionally, the unvalidated monitor tables (see mappings/vitals.yaml and DECISIONS.md V-1 ... V-8)."""
 
     name = "vitals"
 
     def __init__(self, config):
         super().__init__(config)
         self.monitors = {t: s for t, s in self.mapping.get("monitor", {}).items() if s.get("enabled")}
-        self.sources = ("nurseCharting", *self.monitors)
+        self.sources = ("nurseCharting", "intakeOutput", *self.monitors)
 
     def transform(self) -> pl.LazyFrame:
-        parts = [self._charted(), self._patient_measures()]
+        parts = [self._charted(), self._patient_measures(), self._intake_output()]
         parts += [self._monitor(table, spec) for table, spec in self.monitors.items()]
         long = pl.concat([p.select(LONG) for p in parts], how="vertical")
         return long.join(self.stays(), on=STAY, how="inner").select(
@@ -82,11 +82,12 @@ class VitalsTransformer(BaseTransformer):
             .filter(pl.col("vital_value").is_not_null())
             .join(celsius_times, on=[STAY, OFFSET], how="anti")
         )
-        # Temperature site charted at the same time; min() keeps one value deterministically.
+        # Temperature site charted at the same time; min() keeps one value deterministically,
+        # and an empty value is no site (G-8).
         sites = (
             nc.filter(is_pair(location))
             .group_by(STAY, OFFSET)
-            .agg(pl.col(VALUE).str.strip_chars().min().alias("_site"))
+            .agg(blank_to_null(pl.col(VALUE).str.strip_chars()).min().alias("_site"))
         )
         temps = (
             pl.concat([charted.filter(pl.col("vital_category") == "temp_c").select(LONG), from_fahrenheit.select(LONG)])
@@ -112,6 +113,32 @@ class VitalsTransformer(BaseTransformer):
             for m in self.mapping["patient_measures"]
         ]
         return pl.concat(parts, how="vertical")
+
+    def _intake_output(self) -> pl.LazyFrame:
+        """V-6: measurements charted in the intake/output flowsheet, at their charting time; values <= 0
+        mean "not recorded". vital_name is the cell label."""
+        items = self.mapping["intake_output"]
+        if not isinstance(items, list) or not items:
+            raise ValueError("vitals.yaml intake_output: must be a non-empty list")
+        for i, item in enumerate(items):
+            self.require_keys(item, {"cellpath", "vital_category"}, f"intake_output[{i}]")
+        cells = pl.DataFrame([(i["cellpath"], i["vital_category"]) for i in items],
+                             schema={"cellpath": pl.String, "vital_category": pl.String}, orient="row")
+        if cells["cellpath"].is_duplicated().any():
+            raise ValueError("vitals.yaml intake_output: a cellpath is listed twice")
+        return (
+            self.scan("intakeOutput")
+            .join(cells.lazy(), on="cellpath", how="inner")  # exact paths
+            .select(
+                STAY,
+                pl.col("intakeoutputoffset").alias(OFFSET),  # the charting time, as in V-7
+                pl.col("celllabel").alias("vital_name"),
+                "vital_category",
+                pl.col("cellvaluenumeric").cast(pl.Float64).alias("vital_value"),
+                pl.lit(None, dtype=pl.String).alias("meas_site_name"),
+            )
+            .filter(pl.col("vital_value") > 0)
+        )
 
     def _monitor(self, table: str, spec: dict) -> pl.LazyFrame:
         lf = self.scan(table)

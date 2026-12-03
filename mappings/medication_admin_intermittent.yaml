@@ -1,0 +1,1205 @@
+# CLIF medication_admin_intermittent <- eICU v2.0 medication table. See DECISIONS.md (MI-1 ... MI-17).
+#
+# eICU has no medication administration record. The medication table holds pharmacy orders
+# ("These are orders but do not necessarily reflect administration to the patient"), so each
+# output row is one non-cancelled order of a CLIF intermittent drug, timed at the order's start
+# (drugstartoffset) and labelled as an order, not as a recorded administration (MI-2).
+# Drugs are identified by exact drug name, or by HICL code where the name is suppressed (MI-4, MI-5).
+# Continuous infusions are left to medication_admin_continuous (MI-9); local routes are excluded (MI-8).
+# Doses are parsed as written, never converted (MI-10); combination products are split (MI-11).
+# Matching: drugname and HICL exactly; routeadmin, frequency, dosage after strip, whitespace collapse
+# and lower case.
+
+# mar_action_name by row type, first match wins: dispensing marker, then prn = Yes, then order (MI-2, MI-13, MI-14).
+labels:
+  order: "eICU order start (administration not recorded)"
+  prn_order: "eICU PRN order start (administration not recorded)"
+  dispensing: "eICU dispensing record (administration not recorded)"
+mar_action_category: other   # MI-2: eICU records no administration action
+mar_action_group: other      # MI-2
+
+# CLIF 2.1.1 mCIDE med_category -> med_group, fixed by the vocabulary (MI-6). The 2.1 schema has no
+# category-to-group mapping, so this is the only source; all 165 categories are listed.
+med_group:
+  acetaminophen: analgesia
+  acyclovir: CMS_sepsis_qualifying_antibiotics
+  alteplase: other
+  amikacin: CMS_sepsis_qualifying_antibiotics
+  amoxicillin: CMS_sepsis_qualifying_antibiotics
+  amoxicillin_clavulanate: CMS_sepsis_qualifying_antibiotics
+  amphotericin_b: CMS_sepsis_qualifying_antibiotics
+  ampicillin: CMS_sepsis_qualifying_antibiotics
+  ampicillin_sulbactam: CMS_sepsis_qualifying_antibiotics
+  anakinra: other
+  anidulafungin: CMS_sepsis_qualifying_antibiotics
+  atracurium: paralytics
+  axicabtagene_ciloleucel: car_t
+  azithromycin: CMS_sepsis_qualifying_antibiotics
+  aztreonam: CMS_sepsis_qualifying_antibiotics
+  betamethasone: steroid
+  brexucabtagene_autoleucel: car_t
+  caspofungin: CMS_sepsis_qualifying_antibiotics
+  cefaclor: CMS_sepsis_qualifying_antibiotics
+  cefadroxil: CMS_sepsis_qualifying_antibiotics
+  cefamandole: CMS_sepsis_qualifying_antibiotics
+  cefazolin: CMS_sepsis_qualifying_antibiotics
+  cefdinir: CMS_sepsis_qualifying_antibiotics
+  cefepime: CMS_sepsis_qualifying_antibiotics
+  cefiderocol: CMS_sepsis_qualifying_antibiotics
+  cefixime: CMS_sepsis_qualifying_antibiotics
+  cefmetazole: CMS_sepsis_qualifying_antibiotics
+  cefonicid: CMS_sepsis_qualifying_antibiotics
+  cefoperazone: CMS_sepsis_qualifying_antibiotics
+  cefotaxime: CMS_sepsis_qualifying_antibiotics
+  cefotetan: CMS_sepsis_qualifying_antibiotics
+  cefoxitin: CMS_sepsis_qualifying_antibiotics
+  cefpodoxime: CMS_sepsis_qualifying_antibiotics
+  cefprozil: CMS_sepsis_qualifying_antibiotics
+  ceftaroline: CMS_sepsis_qualifying_antibiotics
+  ceftazidime: CMS_sepsis_qualifying_antibiotics
+  ceftazidime_avibactam: CMS_sepsis_qualifying_antibiotics
+  ceftazidime_clavulanate: CMS_sepsis_qualifying_antibiotics
+  ceftibuten: CMS_sepsis_qualifying_antibiotics
+  ceftizoxime: CMS_sepsis_qualifying_antibiotics
+  ceftolozane_tazobactam: CMS_sepsis_qualifying_antibiotics
+  ceftriaxone: CMS_sepsis_qualifying_antibiotics
+  cefuroxime: CMS_sepsis_qualifying_antibiotics
+  cephalexin: CMS_sepsis_qualifying_antibiotics
+  cephalothin: CMS_sepsis_qualifying_antibiotics
+  cephapirin: CMS_sepsis_qualifying_antibiotics
+  cephradine: CMS_sepsis_qualifying_antibiotics
+  chloramphenicol: CMS_sepsis_qualifying_antibiotics
+  cidofovir: CMS_sepsis_qualifying_antibiotics
+  ciltacabtagene_autoleucel: car_t
+  cinoxacin: CMS_sepsis_qualifying_antibiotics
+  ciprofloxacin: CMS_sepsis_qualifying_antibiotics
+  cisatracurium: paralytics
+  clarithromycin: CMS_sepsis_qualifying_antibiotics
+  clindamycin: CMS_sepsis_qualifying_antibiotics
+  cloxacillin: CMS_sepsis_qualifying_antibiotics
+  colistin: CMS_sepsis_qualifying_antibiotics
+  dalbavancin: CMS_sepsis_qualifying_antibiotics
+  daptomycin: CMS_sepsis_qualifying_antibiotics
+  delafloxacin: CMS_sepsis_qualifying_antibiotics
+  dexamethasone: steroid
+  diazepam: anxiolytic
+  dicloxacillin: CMS_sepsis_qualifying_antibiotics
+  diphenhydramine: other
+  doripenem: CMS_sepsis_qualifying_antibiotics
+  dornase_alfa: other
+  doxycycline: CMS_sepsis_qualifying_antibiotics
+  eravacycline: CMS_sepsis_qualifying_antibiotics
+  ertapenem: CMS_sepsis_qualifying_antibiotics
+  erythromycin: CMS_sepsis_qualifying_antibiotics
+  etomidate: sedation
+  fentanyl: analgesia
+  fidaxomicin: CMS_sepsis_qualifying_antibiotics
+  fluconazole: CMS_sepsis_qualifying_antibiotics
+  fludrocortisone: steroid
+  foscarnet: CMS_sepsis_qualifying_antibiotics
+  fosfomycin: CMS_sepsis_qualifying_antibiotics
+  ganciclovir: CMS_sepsis_qualifying_antibiotics
+  gatifloxacin: CMS_sepsis_qualifying_antibiotics
+  gentamicin: CMS_sepsis_qualifying_antibiotics
+  haloperidol: antipsychotic
+  hydrocortisone: steroid
+  hydromorphone: analgesia
+  hydroxocobalamin: vasopressor
+  idecabtagene_vicleucel: car_t
+  imipenem: CMS_sepsis_qualifying_antibiotics
+  imipenem_relebactam: CMS_sepsis_qualifying_antibiotics
+  isavuconazole: CMS_sepsis_qualifying_antibiotics
+  isavuconazonium: CMS_sepsis_qualifying_antibiotics
+  itraconazole: CMS_sepsis_qualifying_antibiotics
+  kanamycin: CMS_sepsis_qualifying_antibiotics
+  ketamine: sedation
+  lefamulin: CMS_sepsis_qualifying_antibiotics
+  levofloxacin: CMS_sepsis_qualifying_antibiotics
+  lincomycin: CMS_sepsis_qualifying_antibiotics
+  linezolid: CMS_sepsis_qualifying_antibiotics
+  lisocabtagene_maraleucel: car_t
+  lorazepam: anxiolytic
+  maribavir: CMS_sepsis_qualifying_antibiotics
+  meropenem: CMS_sepsis_qualifying_antibiotics
+  meropenem_vaborbactam: CMS_sepsis_qualifying_antibiotics
+  methicillin: CMS_sepsis_qualifying_antibiotics
+  methylene_blue: vasopressor
+  methylprednisolone: steroid
+  metronidazole: CMS_sepsis_qualifying_antibiotics
+  mezlocillin: CMS_sepsis_qualifying_antibiotics
+  micafungin: CMS_sepsis_qualifying_antibiotics
+  micafungin_posaconazole_voriconazole: CMS_sepsis_qualifying_antibiotics
+  midazolam: sedation
+  minocycline: CMS_sepsis_qualifying_antibiotics
+  morphine: analgesia
+  moxifloxacin: CMS_sepsis_qualifying_antibiotics
+  nafcillin: CMS_sepsis_qualifying_antibiotics
+  nitrofurantoin: CMS_sepsis_qualifying_antibiotics
+  norfloxacin: CMS_sepsis_qualifying_antibiotics
+  nystatin: CMS_sepsis_qualifying_antibiotics
+  ofloxacin: CMS_sepsis_qualifying_antibiotics
+  olanzapine: antipsychotic
+  omadacycline: CMS_sepsis_qualifying_antibiotics
+  oritavancin: CMS_sepsis_qualifying_antibiotics
+  oseltamivir: CMS_sepsis_qualifying_antibiotics
+  oxacillin: CMS_sepsis_qualifying_antibiotics
+  oxycodone: analgesia
+  penicillin: CMS_sepsis_qualifying_antibiotics
+  peramivir: CMS_sepsis_qualifying_antibiotics
+  piperacillin_tazobactam: CMS_sepsis_qualifying_antibiotics
+  pivampicillin: CMS_sepsis_qualifying_antibiotics
+  plazomicin: CMS_sepsis_qualifying_antibiotics
+  polymyxin_b: CMS_sepsis_qualifying_antibiotics
+  posaconazole: CMS_sepsis_qualifying_antibiotics
+  prednisolone: steroid
+  prednisone: steroid
+  promethazine: other
+  propofol: sedation
+  quetiapine: antipsychotic
+  quinupristin_dalfopristin: CMS_sepsis_qualifying_antibiotics
+  rezafungin: CMS_sepsis_qualifying_antibiotics
+  ribavirin: CMS_sepsis_qualifying_antibiotics
+  rifampin: CMS_sepsis_qualifying_antibiotics
+  risperidone: antipsychotic
+  rocuronium: paralytics
+  streptomycin: CMS_sepsis_qualifying_antibiotics
+  succinylcholine: paralytics
+  sulbactam_durlobactam: CMS_sepsis_qualifying_antibiotics
+  sulfadiazine: CMS_sepsis_qualifying_antibiotics
+  sulfadiazine_trimethoprim: CMS_sepsis_qualifying_antibiotics
+  sulfisoxazole: CMS_sepsis_qualifying_antibiotics
+  tedizolid: CMS_sepsis_qualifying_antibiotics
+  telavancin: CMS_sepsis_qualifying_antibiotics
+  telithromycin: CMS_sepsis_qualifying_antibiotics
+  tetracycline: CMS_sepsis_qualifying_antibiotics
+  ticarcillin: CMS_sepsis_qualifying_antibiotics
+  ticarcillin_clavulanate: CMS_sepsis_qualifying_antibiotics
+  tigecycline: CMS_sepsis_qualifying_antibiotics
+  tisagenlecleucel: car_t
+  tobramycin: CMS_sepsis_qualifying_antibiotics
+  tocilizumab: other
+  trimethoprim: CMS_sepsis_qualifying_antibiotics
+  trimethoprim_sulfamethoxazole: CMS_sepsis_qualifying_antibiotics
+  valacyclovir: CMS_sepsis_qualifying_antibiotics
+  valganciclovir: CMS_sepsis_qualifying_antibiotics
+  valproate: other
+  vancomycin: CMS_sepsis_qualifying_antibiotics
+  vecuronium: paralytics
+  voriconazole: CMS_sepsis_qualifying_antibiotics
+
+# Exact eICU drugname -> med_category (MI-4). A name listed under two categories is a combination
+# product and yields one row per component (MI-11). Names occur at least 1,000 times in the full
+# table (eICU suppressed rarer names), so this list is the complete named vocabulary of these drugs.
+drug_names:
+  acetaminophen:
+    - "20.3 ML CUP : ACETAMINOPHEN 160 MG/5ML PO SOLN"
+    - "ACETAMIN/HYDROCODON 325MG/5MG"
+    - "ACETAMINOPHEN"
+    - "acetaminophen"
+    - "ACETAMINOPHEN  325 MG ORAL TAB"
+    - "ACETAMINOPHEN  500 MG ORAL TAB"
+    - "ACETAMINOPHEN  650 MG RECT SUPP"
+    - "acetaminophen (TYLENOL) tab 650 mg"
+    - "acetaminophen (TYLENOL) tab 975 mg"
+    - "acetaminophen (TYLENOL) tablet 650 mg"
+    - "ACETAMINOPHEN 1,000 MG/100 ML (10 MG/ML) IV SOLN"
+    - "ACETAMINOPHEN 10 MG/ML 100 ML VIAL"
+    - "ACETAMINOPHEN 325 MG PO TABS"
+    - "acetaminophen 325 mg po tabs"
+    - "ACETAMINOPHEN 325 MG RECTAL SUPPOSITORY"
+    - "acetaMINOPHEN 325 MG TAB"
+    - "ACETAMINOPHEN 325 MG TABLET"
+    - "ACETAMINOPHEN 500 MG PO TABS"
+    - "ACETAMINOPHEN 650 MG RE SUPP"
+    - "ACETAMINOPHEN 650 MG RECTAL SUPPOSITORY"
+    - "acetaMINOPHEN 650MG RECT SUPP"
+    - "ACETAMINOPHEN TAB"
+    - "Acetaminophen TAB"
+    - "acetaminophen-oxyCODONE 325 mg-5 mg oral tablet"
+    - "HYDROCODONE 5 MG-ACETAMINOPHEN 325 MG TABLET"
+    - "HYDROcodone-acetaminophen"
+    - "HYDROCODONE-ACETAMINOPHEN 10-325 MG PO TABS"
+    - "HYDROCODONE-ACETAMINOPHEN 5-325 MG PO TABS"
+    - "HYDROCODONE/APAP 5MG/325MG"
+    - "NORCO"
+    - "Norco 5 mg-325 mg"
+    - "NORCO 5/325 TAB"
+    - "OXYCODONE-ACETAMIN 5-325 MG"
+    - "oxyCODONE-acetaminophen"
+    - "OXYCODONE-ACETAMINOPHEN 5-325 MG PO TABS"
+    - "oxycodone-acetaminophen 5-325 mg po tabs"
+    - "OXYCODONE/APAP 5MG/325MG"
+    - "PERCOCET"
+    - "PERCOCET 5/325 TAB"
+    - "PERCOCET 5MG/325MG"
+    - "TYLENOL"
+    - "Tylenol"
+  alteplase:
+    - "1 EACH VIAL : ALTEPLASE 2 MG IJ SOLR"
+    - "ALTEPLASE   2 MG INJ RECON SOLN"
+    - "alteplase (CATHFLO ACTIVASE) inj 2 mg"
+    - "ALTEPLASE 1 MG/2ML SYR"
+    - "ALTEPLASE 2 MG IJ SOLR"
+  azithromycin:
+    - "AZITHROMYCIN"
+    - "azithromycin"
+    - "AZITHromycin 500 mg in NS 250 mL IV"
+    - "AZITHROMYCIN 500 MG IV SOLR"
+  cefazolin:
+    - "20 ML SYRINGE : CEFAZOLIN 2 G IN STERILE WATER 20 ML SYRINGE IV"
+    - "ANCEF"
+    - "ceFAZolin"
+    - "ceFAZolin (ANCEF) in Dextrose ivpb 2 g"
+    - "ceFAZolin 1 g powder for Inj"
+    - "CEFAZOLIN 2 G/100 ML NS"
+    - "ceFAZolin 2 Gm in NS 100 mL IVPB"
+    - "CEFAZOLIN 2 GM IN NS 100 ML IVPB (REPACKAGE)"
+    - "CEFAZOLIN 2GM SYR"
+  cefepime:
+    - "1 EACH VIAL : CEFEPIME HCL 1 GM IJ SOLR"
+    - "CEFEPIME"
+    - "cefepime"
+    - "CEFEPIME HCL 2 G IJ SOLR"
+    - "cefepime in D5W (MAXIPIME) ivpb 1 g"
+  ceftriaxone:
+    - "1 EACH VIAL : CEFTRIAXONE SODIUM 1 G IJ SOLR"
+    - "cefTRIAXone"
+    - "cefTRIAXone 1 GRAM in NS 50 mL IVPB"
+    - "cefTRIAXone in D5W (ROCEPHIN) ivpb 1 g"
+    - "CEFTRIAXONE SODIUM 1 G IJ SOLR"
+    - "ROCEPHIN"
+  ciprofloxacin:
+    - "CIPROFLOXACIN IN D5W 400 MG/200ML IV SOLN"
+  cisatracurium:
+    - "cisatracurium"
+  clindamycin:
+    - "clindamycin"
+  dexamethasone:
+    - "1 ML VIAL : DEXAMETHASONE SODIUM PHOSPHATE 4 MG/ML IJ SOLN"
+    - "DECADRON"
+    - "Decadron"
+    - "DEXAMETHASONE"
+    - "dexamethasone"
+    - "DEXAMETHASONE 4 MG PO TABS"
+    - "DEXAMETHASONE 4 MG/1ML INJECTION"
+  diazepam:
+    - "DIAZEPAM"
+    - "DIAZEPAM 5 MG PO TABS"
+    - "VALIUM"
+  diphenhydramine:
+    - "1 ML  -  DIPHENHYDRAMINE HCL 50 MG/ML IJ SOLN"
+    - "1 ML VIAL : DIPHENHYDRAMINE HCL 50 MG/ML IJ SOLN"
+    - "1 ML VIAL: DIPHENHYDRAMINE HCL 50 MG/ML IJ SOLN"
+    - "BENADRYL"
+    - "Benadryl"
+    - "diphenhydrAMINE"
+    - "diphenhydrAMINE 25 MG CAP"
+    - "diphenhydrAMINE 50 MG/1 ML 1 ML INJ"
+    - "DIPHENHYDRAMINE HCL"
+    - "diphenhydrAMINE HCl"
+    - "DIPHENHYDRAMINE HCL 25 MG PO CAPS"
+    - "DIPHENHYDRAMINE HCL 50 MG/ML IJ SOLN"
+    - "DIPHENHYDRAMINE HCL 50 MG/ML INJ SOLN"
+  etomidate:
+    - "ETOMIDATE"
+  fentanyl:
+    - "2 ML  -  FENTANYL CITRATE 0.05 MG/ML IJ SOLN"
+    - "2 ml : fentanyl citrate 0.05 mg/ml ij soln"
+    - "2 ML AMPULE: FENTANYL CITRATE 0.05 MG/ML IJ SOLN"
+    - "2 ML VIAL : FENTANYL CITRATE 0.05 MG/ML IJ SOLN"
+    - "2 ML VIAL: FENTANYL CITRATE 0.05 MG/ML IJ SOLN"
+    - "2 ML: FENTANYL CITRATE 0.05 MG/ML IJ SOLN"
+    - "FENTANYL"
+    - "fentaNYL"
+    - "fentaNYL (PF) 50 MCG/1 ML 2 ML INJ"
+    - "fentaNYL (PF) 50 MCG/1 ML 2 ML SYR"
+    - "fentaNYL 1000 MCG IN 100 ML NS"
+    - "fentaNYL 2000 mcg in D5W 100 mL INFUSION Final Conc = 20 mcg/mL"
+    - "FENTANYL 2000 MCG/100 ML NS"
+    - "FENTANYL 25 MCG/ML IV SOLN"
+    - "FENTANYL CITRATE"
+    - "fentaNYL citrate (PF)"
+    - "FENTANYL CITRATE (PF) 50 MCG/ML INJ SOLN"
+    - "FENTANYL CITRATE 0.05 MG/ML IJ SOLN"
+    - "FENTANYL CITRATE 0.05 MG/ML INJ SOLN (RANGE) PRN"
+    - "fentaNYL CITRATE INJ"
+    - "fentaNYL inj 25 mcg"
+    - "fentaNYL inj 50 mcg"
+    - "FENTANYL STANDARD INFUSION 10 MCG/ML PREMIX"
+    - "SUBLIMAZE"
+  haloperidol:
+    - "1 ML  -  HALOPERIDOL LACTATE 5 MG/ML IJ SOLN"
+    - "HALDOL"
+    - "Haldol"
+    - "HALOPERIDOL"
+    - "HALOPERIDOL 5 MG/1 ML 1 ML INJ"
+    - "HALOPERIDOL LACTATE"
+    - "haloperidol lactate"
+    - "HALOPERIDOL LACTATE INJ"
+  hydrocortisone:
+    - "hydroCORTisone  (PF) 100 MG INJ"
+    - "HYDROCORTISONE NA SUCCINATE PF 100 MG IJ SOLR"
+    - "HYDROCORTISONE SOD SUCCINATE"
+    - "HYDROCORTISONE SOD SUCCINATE 100 MG IJ SOLR"
+  hydromorphone:
+    - "1 ML  -  HYDROMORPHONE HCL 1 MG/ML IJ SOLN"
+    - "1 ML  : HYDROMORPHONE HCL PF 2 MG/ML IJ SOLN"
+    - "1 ML : HYDROMORPHONE HCL PF 1 MG/ML IJ SOLN"
+    - "1 ml : hydromorphone hcl pf 1 mg/ml ij soln"
+    - "1 ML CRTRDG-NDL : HYDROMORPHONE HCL PF 1 MG/ML IJ SOLN"
+    - "DILAUDID"
+    - "Dilaudid"
+    - "DILAUDID 1MG/ML"
+    - "HYDROMORPHONE"
+    - "HYDROmorphone"
+    - "HYDROmorphone (DILAUDID) 1 MG/ML inj 0.5 mg"
+    - "HYDROMORPHONE (PF)"
+    - "HYDROMORPHONE (PF)  1 MG/ML INJ SYRINGE"
+    - "HYDROmorphone 1 MG/1 ML SYR"
+    - "HYDROMORPHONE HCL"
+    - "HYDROMORPHONE HCL PF INJ SOLN (RANGE) PRN"
+    - "HYDROMORPHONE INJ"
+  levofloxacin:
+    - "150 ML : LEVOFLOXACIN IN D5W 750 MG/150ML IV SOLN"
+    - "150 ML FLEX CONT : LEVOFLOXACIN IN D5W 5 MG/ML IV SOLN"
+    - "LEVAQUIN"
+    - "Levaquin"
+    - "LEVOFLOXACIN"
+    - "LEVOFLOXACIN 500 MG PO TABS"
+    - "LEVOFLOXACIN 500mg in D5W 100mL RT"
+    - "LEVOFLOXACIN 750 mg in D5W 150mL"
+    - "LEVOFLOXACIN 750 MG PO TABS"
+    - "LEVOFLOXACIN IN D5W 500 MG/100ML IV SOLN"
+    - "LEVOFLOXACIN IN D5W 750 MG/150ML IV SOLN"
+  lorazepam:
+    - "1 ML  -  LORAZEPAM 2 MG/ML IJ SOLN"
+    - "1 ml crtrdg-ndl : lorazepam 2 mg/ml ij soln"
+    - "1 ML VIAL : LORAZEPAM 2 MG/ML IJ SOLN"
+    - "1 ML VIAL: LORAZEPAM 2 MG/ML IJ SOLN"
+    - "ATIVAN"
+    - "Ativan"
+    - "LORAZEPAM"
+    - "LORazepam"
+    - "LORazepam (ATIVAN) inj 1 mg"
+    - "LORAZEPAM 0.5 MG PO TABS"
+    - "LORazepam 0.5 MG TAB"
+    - "LORAZEPAM 1 MG PO TABS"
+    - "LORazepam 1 MG TAB"
+    - "LORazepam 2 MG/1 ML 1 ML INJ"
+    - "LORazepam 2 MG/1 ML 1 ML SYR"
+    - "LORAZEPAM 2 MG/ML IJ SOLN"
+    - "LORAZEPAM 2 MG/ML INJ SOLN"
+    - "LORAZEPAM 2 MG/ML INJECTION SOLUTION"
+    - "LORAZEPAM INJ"
+    - "LORazepam INJ"
+  meropenem:
+    - "meropenem"
+    - "MEROPENEM 1 G IV SOLR"
+    - "MEROPENEM 500 MG IV SOLR"
+    - "MERREM"
+  methylprednisolone:
+    - "MEDROL"
+    - "METHYLPREDNISOLONE"
+    - "methylPREDNISolone"
+    - "methylPREDNISolone 125 MG INJ"
+    - "methylPREDNISolone 40 MG INJ"
+    - "methylPREDNISolone sod suc(PF)"
+    - "METHYLPREDNISOLONE SOD SUCC"
+    - "METHYLPREDNISOLONE SODIUM SUCC 125 MG IJ SOLR"
+    - "METHYLPREDNISOLONE SODIUM SUCC 40 MG IJ SOLR"
+    - "SOLU-MEDROL"
+    - "Solu-MEDROL (PF)"
+    - "SoluMedrol"
+  metronidazole:
+    - "100 ML  -  METRONIDAZOLE IN NACL 5-0.79 MG/ML-% IV SOLN"
+    - "FLAGYL"
+    - "Flagyl"
+    - "metroNIDAZOLE"
+    - "metroNIDAZOLE 500 MG in 100ML RTU-PB"
+    - "METRONIDAZOLE 500 MG PO TABS"
+    - "METRONIDAZOLE 500 MG/100 ML"
+  midazolam:
+    - "2 ML VIAL : MIDAZOLAM HCL 1 MG/ML IJ SOLN"
+    - "2 ML VIAL : MIDAZOLAM HCL 2 MG/2ML IJ SOLN"
+    - "2 ML VIAL: MIDAZOLAM HCL 2 MG/2ML IJ SOLN"
+    - "5 ML VIAL : MIDAZOLAM HCL 1 MG/ML IJ SOLN"
+    - "MIDAZOLAM"
+    - "Midazolam"
+    - "midazolam"
+    - "MIDAZOLAM (PF) 1 MG/1 ML 2 ML INJ"
+    - "midazolam (VERSED) 2 MG/2ML inj 1 mg"
+    - "midazolam (VERSED) 2 MG/2ML inj 2 mg"
+    - "MIDAZOLAM 1 MG/1 ML 2ML MDV INJ"
+    - "MIDAZOLAM 1 MG/ML INJ SOLN"
+    - "MIDAZOLAM 100 MG in 100 ML NS"
+    - "MIDAZOLAM 100 MG/100 ML NS"
+    - "MIDAZOLAM HCL"
+    - "MIDAZOLAM HCL 2 MG/2ML IJ SOLN"
+    - "MIDAZOLAM HCL 2 MG/2ML INJ SOLN (RANGE) PRN"
+    - "MIDAZOLAM INJ"
+    - "VERSED"
+    - "Versed"
+  morphine:
+    - "1 ML CRTRDG-NDL : MORPHINE SULFATE (PF) 2 MG/ML IV SOLN"
+    - "1 ML CRTRDG-NDL : MORPHINE SULFATE 2 MG/ML IJ SOLN"
+    - "1 ML SYRINGE : MORPHINE SULFATE (PF) 4 MG/ML IV SOLN"
+    - "1 ML VIAL : MORPHINE 5 MG/ML INJ SOLN"
+    - "MORPHINE"
+    - "morPHINe"
+    - "morphine"
+    - "MORPHINE 10 MG/1 ML 1 ML SYR"
+    - "MORPHINE 10 MG/ML INJECTION : 1 ML INJECTION"
+    - "MORPHINE 2 MG/1 ML 1 ML SYR"
+    - "MORPHINE 2 MG/ML SYRINGE : 1 ML SYRINGE"
+    - "MORPHINE 2MG/ML"
+    - "MORPHINE 4 MG/1 ML 1 ML SYR"
+    - "MORPHINE 4 MG/ML SYRINGE : 1 ML SYRINGE"
+    - "MORPHINE 5 MG/ML INJECTION : 1 ML VIAL"
+    - "MORPHINE INJ"
+    - "MORPHINE INJECTION ORDERABLE"
+    - "MORPHINE SULFATE"
+    - "MORPHINE SULFATE (PF) 2 MG/ML IV SOLN"
+    - "MORPHINE SULFATE (PF) 4 MG/ML IV SOLN"
+    - "morphine sulfate (pf) inj 2 mg"
+    - "MORPHINE SULFATE 2 MG/ML IJ SOLN"
+    - "morphine sulfate 2 mg/ml ij/iv soln"
+    - "MORPHINE VARIABLE DOSE 2-4MG"
+  nafcillin:
+    - "nafcillin"
+  nystatin:
+    - "NYSTATIN"
+  oxycodone:
+    - "acetaminophen-oxyCODONE 325 mg-5 mg oral tablet"
+    - "OXYCODONE"
+    - "oxyCODONE"
+    - "OXYCODONE   5 MG ORAL TAB"
+    - "oxyCODONE (OXY IR) cap-tab 10 mg"
+    - "oxyCODONE (OXY IR) cap-tab 5 mg"
+    - "oxyCODONE 5 MG TAB"
+    - "OXYCODONE HCL 5 MG PO TABS"
+    - "OXYCODONE HCL 5 MG PO TABS (RANGE) PRN"
+    - "OXYCODONE IR"
+    - "OXYCODONE-ACETAMIN 5-325 MG"
+    - "oxyCODONE-acetaminophen"
+    - "OXYCODONE-ACETAMINOPHEN 5-325 MG PO TABS"
+    - "oxycodone-acetaminophen 5-325 mg po tabs"
+    - "OXYCODONE/APAP 5MG/325MG"
+    - "PERCOCET"
+    - "PERCOCET 5/325 TAB"
+    - "PERCOCET 5MG/325MG"
+    - "ROXICODONE"
+  piperacillin_tazobactam:
+    - "PIPERACILLIN SOD-TAZOBACTAM SO 3-0.375 G IV SOLR"
+    - "piperacillin-tazobactam"
+    - "PIPERACILLIN-TAZOBACTAM 3.375 G IVPB"
+    - "PIPERACILLIN-TAZOBACTAM 3.375 G MINI-BAG PLUS"
+    - "PIPERACILLIN/TAZOBACTAM"
+    - "PIPERACILLIN/TAZOBACTAM SOD 3.375 GM  VIAL"
+    - "ZOSYN"
+    - "ZOSYN 3.375 GRAM in NS 100 mL IVPB"
+    - "ZOSYN 3.375 GRAM INJ"
+  prednisone:
+    - "DELTASONE"
+    - "PREDNISONE"
+    - "predniSONE"
+    - "PREDNISONE 10 MG PO TABS"
+    - "PREDNISONE 20 MG PO TABS"
+    - "predniSONE 20 MG TAB"
+    - "PREDNISONE 20 MG TABLET"
+    - "PREDNISONE 5 MG PO TABS"
+    - "PREDNISONE 50 MG PO TABS"
+  promethazine:
+    - "1 ML : PROMETHAZINE 25 MG/ML INJ SOLN"
+    - "PHENERGAN"
+    - "PROMETHAZINE 25 MG/1 ML 1ML SDV INJ"
+    - "PROMETHAZINE HCL"
+    - "PROMETHAZINE HCL 25 MG/ML IJ SOLN"
+  propofol:
+    - "100 ML  -  PROPOFOL 10 MG/ML IV EMUL"
+    - "100 ML VIAL : PROPOFOL 10 MG/ML IV EMUL"
+    - "DIPRIVAN"
+    - "PROPOFOL"
+    - "Propofol"
+    - "propofol"
+    - "propofol 1% inj"
+    - "PROPOFOL 10 MG/1 ML 100ML SDV INJ"
+    - "PROPOFOL 10 MG/ML"
+    - "Propofol 10 MG/ML Inj 10 MG/ML VIAL"
+    - "PROPOFOL 10 MG/ML IV EMUL"
+    - "PROPOFOL 1000 MG/100 ML"
+    - "PROPOFOL 1000 MG/100 ML (PMX)"
+    - "PROPOFOL INFUSION 10 MG/ML"
+    - "PROPOFOL IV EMULSION"
+    - "PROPOFOL IV EMULSION 1,000 MG/100 ML VIAL"
+    - "PROPOFOL IV EMULSION 10 MG/ML VIAL"
+  quetiapine:
+    - "QUEtiapine"
+    - "QUETIAPINE FUMARATE 25 MG PO TABS"
+    - "SEROQUEL"
+  rocuronium:
+    - "ROCURONIUM"
+    - "rocuronium"
+    - "ROCURONIUM BROMIDE"
+  succinylcholine:
+    - "succinylcholine"
+  vancomycin:
+    - "VANCOCIN"
+    - "VANCOMYCIN"
+    - "vancomycin"
+    - "VANCOMYCIN 1 G MINI-BAG PLUS (VIAL MATE)"
+    - "VANCOMYCIN 1 G/200 ML D5W"
+    - "VANCOmycin 1 GM in NS 250 mL IVPB"
+    - "VANCOMYCIN 1,000 MG IV SOLUTION : 1 EACH VIAL"
+    - "VANCOMYCIN 1.25 G/250 ML NS"
+    - "VANCOMYCIN 1.25 GM IN NS 250 ML IVPB (REPACKAGE)"
+    - "VANCOmycin 1.25 GM in NS 500ML IVPB"
+    - "VANCOMYCIN 1.5 G/500 ML NS"
+    - "VANCOMYCIN 1.5 GM IN NS 250 ML IVPB (REPACKAGE)"
+    - "VANCOmycin 1.5 GM in NS 500ML IVPB"
+    - "VANCOmycin 750 MG in NS 250 mL IVPB"
+    - "VANCOMYCIN HCL"
+    - "VANCOMYCIN HCL 1 GM VIAL"
+    - "VANCOMYCIN HCL 10 G IV SOLR"
+    - "VANCOMYCIN HCL 1000 MG IV SOLR"
+    - "vancomycin hcl 1000 mg iv solr"
+    - "VANCOMYCIN HCL IN DEXTROSE 1 GM/200ML IV SOLN"
+    - "vancomycin in D5W (VANCOCIN) ivpb 1 g"
+    - "VANCOMYCIN INJ 1,000 MG VIAL."
+
+# Names that match a CLIF drug but are not doses of it (MI-4).
+excluded_drug_names:
+  - "VANCOMYCIN CONSULT TO PHARMACY"   # a pharmacy dosing consult, not a dose (2,056 rows)
+
+# drughiclseqno -> med_category, used only for rows whose drugname is null (MI-5). Accepted codes: the
+# category most often named for the code is named at >= 2 hospitals and by >= 90% of the hospitals that
+# name the code. Vetoed despite the rule (nameless rows are other products): 3467 (eye drops), 3953
+# (250-500 mg doses), 4137 (topical applications). Rejected for thin evidence (1 naming hospital):
+# 9759, 36097, 37768.
+hicl:
+  acetaminophen: [1730, 1741, 1866]
+  alteplase: [2803]
+  azithromycin: [6334]
+  cefazolin: [3976, 25040, 26808, 26809, 35282]
+  cefepime: [10132, 35848, 37021]
+  ceftriaxone: [3996, 33094]
+  ciprofloxacin: [6071]
+  cisatracurium: [10278]
+  clindamycin: [4044, 4045, 4704, 19818]
+  dexamethasone: [2888, 2889, 34381, 38176]
+  diazepam: [1615]
+  diphenhydramine: [4480]
+  etomidate: [1554]
+  fentanyl: [1747, 6438, 22724, 25386]
+  haloperidol: [1661, 1662]
+  hydrocortisone: [2866, 36875]
+  hydromorphone: [1695, 22708, 34805]
+  levofloxacin: [12383, 12384]
+  lorazepam: [4846]
+  meropenem: [11254]
+  methylprednisolone: [2875, 2876, 2877, 36808]
+  metronidazole: [4157, 8259]
+  midazolam: [1619, 10329, 24523, 34908]
+  morphine: [1694, 11265, 25277]
+  nafcillin: [3957]
+  nystatin: [4129]
+  oxycodone: [1741, 1742]
+  piperacillin_tazobactam: [8738, 32900]
+  prednisone: [2879]
+  promethazine: [12014]
+  propofol: [4842]
+  quetiapine: [14015]
+  rocuronium: [8963]
+  succinylcholine: [1948]
+  vancomycin: [4042, 8466, 10093, 37442]
+
+# Nameless rows of these codes are not mapped at these hospitals, whose named rows with the code are
+# mostly another drug (MI-5): 1615 is named hydromorphone at 226 and 227, 10093 sodium chloride at 110, 122.
+hicl_excluded_hospitals:
+  1615: [226, 227]
+  10093: [110, 122]
+
+# drughiclseqno -> med_category for nameless rows whose code the medication table never names (MI-12).
+# The code is identified by the drugnames recorded with it in admissionDrug and allergy: the category
+# most often named is named at >= 2 hospitals and by >= 90% of the named rows. Vetoed:
+# - codes whose products are topical or ear preparations only: 2883 betamethasone valerate topical,
+#   3161 nystatin-triamcinolone cream, 3287 topical hydrocortisone, 3288 topical hydrocortisone acetate,
+#   3304 betamethasone dipropionate topical, 3594 hydrocortisone-acetic acid ear drops, 35595 Neosporin (topical);
+# - codes used locally: >= 95% of their rows whose route says where the drug went have a local route (MI-8),
+#   so their rows without such a route are local too: 4049 polymyxin B (99%, irrigation), 6035 ofloxacin
+#   (100%, eye and ear drops), 8712 erythromycin (100%, eye ointment), 33290 gentamicin (99.6%, catheter lock). The next
+#   highest share is 66% (nystatin 4129, oral and topical), which the routes separate.
+hicl_other_tables:
+  acetaminophen: [1713, 1717, 1807, 1854, 1855, 22880]
+  acyclovir: [4182, 4183]
+  amikacin: [4035, 12090]
+  amoxicillin: [3963]
+  amoxicillin_clavulanate: [3962]
+  amphotericin_b: [4128]
+  ampicillin: [3952]
+  ampicillin_sulbactam: [3948]
+  anakinra: [22953]
+  aztreonam: [4053]
+  betamethasone: [2881]
+  caspofungin: [21909]
+  cefadroxil: [22796]
+  cefdinir: [18548]
+  cefixime: [3999]
+  cefotaxime: [3985]
+  cefotetan: [3998]
+  cefoxitin: [3978, 3979]
+  cefpodoxime: [6495]
+  cefprozil: [6316]
+  ceftaroline: [37243]
+  ceftazidime: [13429, 37769]
+  cefuroxime: [3991, 25953]
+  cephalexin: [13908]
+  ciprofloxacin: [4124, 6072, 13446]
+  clarithromycin: [6228]
+  colistin: [4051]
+  daptomycin: [25673]
+  doripenem: [35075]
+  dornase_alfa: [8832]
+  doxycycline: [4012, 4013]
+  ertapenem: [23241]
+  erythromycin: [4018, 4020, 4022]
+  fluconazole: [4868]
+  fludrocortisone: [2899]
+  fosfomycin: [9005]
+  gentamicin: [4032]
+  haloperidol: [1660]
+  imipenem: [4054]
+  itraconazole: [6503]
+  ketamine: [1555]
+  linezolid: [21157]
+  micafungin: [32804]
+  minocycline: [4015]
+  morphine: [6342]
+  moxifloxacin: [20690]
+  nafcillin: [39531]
+  nitrofurantoin: [4087, 4089, 6322]
+  olanzapine: [11814]
+  oseltamivir: [20607]
+  oxacillin: [35575]
+  penicillin: [3936, 3937, 3938, 3940, 3941, 3942, 6077]
+  posaconazole: [33461]
+  prednisolone: [2874]
+  promethazine: [345, 366, 418]
+  propofol: [36770]
+  ribavirin: [4184]
+  rifampin: [4040]
+  risperidone: [8721]
+  streptomycin: [4027]
+  sulfadiazine: [4061]
+  tetracycline: [4003]
+  ticarcillin_clavulanate: [3965]
+  tigecycline: [32986]
+  tobramycin: [4034, 16926]
+  trimethoprim: [4117]
+  trimethoprim_sulfamethoxazole: [4071]
+  valacyclovir: [10117]
+  valganciclovir: [22033]
+  valproate: [1882, 1883, 1884]
+  voriconazole: [23720]
+
+# Combination products (MI-11): mg of each component per tablet, from the strengths in the name.
+# A dose of n tablets becomes n x strength mg on each component row. Any other dose of a combination
+# product (other units, ranges, names without strengths, nameless combination codes) is null.
+combinations:
+  tablet_units: [tab]
+  strengths:
+    "ACETAMIN/HYDROCODON 325MG/5MG": {acetaminophen: 325}
+    "acetaminophen-oxyCODONE 325 mg-5 mg oral tablet": {acetaminophen: 325, oxycodone: 5}
+    "HYDROCODONE 5 MG-ACETAMINOPHEN 325 MG TABLET": {acetaminophen: 325}
+    "HYDROCODONE-ACETAMINOPHEN 10-325 MG PO TABS": {acetaminophen: 325}
+    "HYDROCODONE-ACETAMINOPHEN 5-325 MG PO TABS": {acetaminophen: 325}
+    "HYDROCODONE/APAP 5MG/325MG": {acetaminophen: 325}
+    "Norco 5 mg-325 mg": {acetaminophen: 325}
+    "NORCO 5/325 TAB": {acetaminophen: 325}
+    "OXYCODONE-ACETAMIN 5-325 MG": {acetaminophen: 325, oxycodone: 5}
+    "OXYCODONE-ACETAMINOPHEN 5-325 MG PO TABS": {acetaminophen: 325, oxycodone: 5}
+    "oxycodone-acetaminophen 5-325 mg po tabs": {acetaminophen: 325, oxycodone: 5}
+    "OXYCODONE/APAP 5MG/325MG": {acetaminophen: 325, oxycodone: 5}
+    "PERCOCET 5/325 TAB": {acetaminophen: 325, oxycodone: 5}
+    "PERCOCET 5MG/325MG": {acetaminophen: 325, oxycodone: 5}
+  no_strength_names:
+    - "HYDROcodone-acetaminophen"
+    - "NORCO"
+    - "PERCOCET"
+    - "oxyCODONE-acetaminophen"
+  hicl: [345, 366, 418, 1713, 1717, 1730, 1741, 1807, 1854, 1855, 22880]   # nameless combination products: hydrocodone/APAP, oxycodone/APAP, promethazine/codeine, promethazine/dextromethorphan, promethazine/phenylephrine, butalbital/APAP/caffeine/codeine, APAP/codeine, aspirin/APAP/caffeine, butalbital/APAP/caffeine, APAP/caffeine, tramadol/APAP
+
+# Orders that belong to medication_admin_continuous and are excluded here (MI-9): a rate dose unit
+# (dose_units value `rate`), a route of class `continuous`, one of these frequencies, or a
+# ready-to-infuse container of a drug CLIF also lists as continuous.
+continuous:
+  frequencies:
+    - "continuous"   # 29,122
+    - "titrate"   # 15,717
+    - "titrated"   # 4,123
+    - "cont inf"   # 2,897
+    - "continuous indef"   # 2,322
+    - "drip"   # 1,719
+    - "titrated/see admin instructions"   # 1,433
+    - "titrate: for dose(s)"   # 782
+    - "continuous prn"   # 622
+    - "infuse"   # 464
+    - "continuos"   # 50
+    - "post-proc continuous"   # 12
+    - "pre-proc continuous"   # 2
+    - "prn-titrate"   # 1
+  drug_names:
+    - "100 ML  -  PROPOFOL 10 MG/ML IV EMUL"
+    - "100 ML VIAL : PROPOFOL 10 MG/ML IV EMUL"
+    - "FENTANYL 2000 MCG/100 ML NS"
+    - "FENTANYL STANDARD INFUSION 10 MCG/ML PREMIX"
+    - "MIDAZOLAM 100 MG in 100 ML NS"
+    - "MIDAZOLAM 100 MG/100 ML NS"
+    - "PROPOFOL 10 MG/1 ML 100ML SDV INJ"
+    - "PROPOFOL 1000 MG/100 ML"
+    - "PROPOFOL 1000 MG/100 ML (PMX)"
+    - "PROPOFOL INFUSION 10 MG/ML"
+    - "PROPOFOL IV EMULSION 1,000 MG/100 ML VIAL"
+    - "fentaNYL 1000 MCG IN 100 ML NS"
+    - "fentaNYL 2000 mcg in D5W 100 mL INFUSION Final Conc = 20 mcg/mL"
+  hicl: [6342, 22724, 24523]   # nameless rows; named rows are infusion bags (6342: morphine in D5W)
+  # A dose above clifpy's maximum intermittent dose (outlier_config.yaml, "upper bound" for a bolus) is an
+  # infusion supply: a bag, vial or PCA syringe, not a bolus.
+  max_bolus_dose:
+    propofol: {unit: mg, max: 400}
+    midazolam: {unit: mg, max: 20}
+    fentanyl: {unit: mcg, max: 500}
+    hydromorphone: {unit: mg, max: 4}
+    lorazepam: {unit: mg, max: 10}
+
+# Alteplase at a catheter-clearance dose (Cathflo, 2 mg per lumen) is a local use, not thrombolysis, and is
+# excluded with the local routes (MI-8). So are alteplase orders without a dose in mg, whose use is unknown.
+catheter_clearance:
+  med_category: alteplase
+  unit: mg
+  max: 4
+
+# Dispensing-cabinet and charge records (MI-14): kept, labelled `dispensing`. Normalised values.
+dispensing:
+  dosage: ["pyxis", "manual charge"]
+  frequency: ["pyxis", "zpyxisvend", "pyx1time"]
+  routeadmin: ["zpyxvend"]
+
+# Normalised routeadmin -> med_route_category (MI-7), or a class (MI-7 ... MI-9):
+#   no_category  systemic route without a CLIF 2.1 category (rectal, transdermal, inhaled, nasal,
+#                intraosseous): kept, med_route_category null
+#   unknown      placeholder, unspecified injection, or ambiguous between categories: kept, null
+#   local        topical, mucosal, eye/ear, vaginal, catheter lock, irrigation, neuraxial,
+#                intra-articular/-arterial/-peritoneal: excluded (MI-8)
+#   continuous   continuous-infusion or pump route: excluded (MI-9)
+# Every spelling among the identified orders is listed (count of identified orders in comments);
+# others -> unknown.
+routes:
+  map:
+    # iv: 20 spellings, 993,399 rows
+    "iv": iv   # 635,174
+    "intravenous": iv   # 114,406
+    "iv push": iv   # 90,901
+    "ivpb": iv   # 71,119
+    "intravenou": iv   # 55,744
+    "ivp": iv   # 12,090
+    "intraven": iv   # 8,995
+    "cosig iv": iv   # 1,580
+    "iv sedation": iv   # 1,507
+    "iv piggyback": iv   # 734
+    "intravenous piggy back": iv   # 371
+    "iv (intravenous)": iv   # 316
+    "iv (injection)": iv   # 296
+    "iv - brief infusion (intravenous)": iv   # 69
+    "pb": iv   # 33
+    "iv - brief infusion (injection)": iv   # 25
+    "periph iv": iv   # 18
+    "intraven.": iv   # 12
+    "iv infuse": iv   # 7
+    "ivb": iv   # 2
+    # enteral: 83 spellings, 507,974 rows
+    "po": enteral   # 288,427
+    "oral": enteral   # 191,603
+    "tube": enteral   # 3,067
+    "gastric tu": enteral   # 2,920
+    "ng": enteral   # 2,700
+    "ngt": enteral   # 2,160
+    "per ng tube": enteral   # 1,856
+    "ng tube": enteral   # 1,679
+    "feeding tube": enteral   # 1,488
+    "per g tube": enteral   # 1,197
+    "nasogastric tube": enteral   # 911
+    "nd": enteral   # 797
+    "per tube": enteral   # 775
+    "ft": enteral   # 687
+    "oral gastr": enteral   # 642
+    "g tube": enteral   # 605
+    "pegtube": enteral   # 551
+    "gtube": enteral   # 549
+    "peg": enteral   # 499
+    "peg tube": enteral   # 495
+    "po or ng": enteral   # 451
+    "g-tube": enteral   # 385
+    "po (oral)": enteral   # 314
+    "gastric tube (peg)": enteral   # 304
+    "ng-tube": enteral   # 277
+    "dobhoff tube": enteral   # 236
+    "on tongue": enteral   # 188
+    "jtube": enteral   # 160
+    "via_tube": enteral   # 157
+    "nasogastri": enteral   # 149
+    "po/ng": enteral   # 145
+    "swish/swallo": enteral   # 125
+    "per j tube": enteral   # 120
+    "peg-tube": enteral   # 116
+    "j-tube": enteral   # 110
+    "j tube": enteral   # 103
+    "jejunostomy tube": enteral   # 103
+    "ngtube": enteral   # 101
+    "oral gastric tube": enteral   # 89
+    "gt": enteral   # 85
+    "oral/tube": enteral   # 74
+    "ng or og": enteral   # 66
+    "og": enteral   # 57
+    "swish/swllw": enteral   # 44
+    "feeding": enteral   # 43
+    "gtub": enteral   # 40
+    "po_ng": enteral   # 32
+    "ng- nasogast": enteral   # 28
+    "pej": enteral   # 28
+    "gtt": enteral   # 24
+    "jtub": enteral   # 20
+    "ogt": enteral   # 18
+    "og-tube": enteral   # 17
+    "per og tube": enteral   # 14
+    "nasogastric": enteral   # 13
+    "jpeg": enteral   # 12
+    "per_tube": enteral   # 12
+    "tf": enteral   # 12
+    "po or g-tube": enteral   # 10
+    "gastrostomy tube": enteral   # 9
+    "j-tube(jeju)": enteral   # 7
+    "jt": enteral   # 7
+    "swish/swal": enteral   # 7
+    "po or peg": enteral   # 6
+    "sw_swall": enteral   # 6
+    "og- oralgast": enteral   # 5
+    "pegt": enteral   # 5
+    "po or og": enteral   # 5
+    "g-tube (gast": enteral   # 4
+    "j tube bolus": enteral   # 3
+    "per enteric tube (oral)": enteral   # 3
+    "swish and swallow": enteral   # 3
+    "duodenal": enteral   # 2
+    "g/j tube": enteral   # 2
+    "ng/po": enteral   # 2
+    "dophoff tube": enteral   # 1
+    "g_tube": enteral   # 1
+    "nj": enteral   # 1
+    "ostomy": enteral   # 1
+    "pedpo": enteral   # 1
+    "per nj tube": enteral   # 1
+    "percutaneous feeding tube": enteral   # 1
+    "swish & swallow": enteral   # 1
+    # im: 14 spellings, 15,280 rows
+    "im": im   # 11,078
+    "intramuscular": im   # 1,577
+    "sc": im   # 1,284
+    "subcutaneous": im   # 601
+    "intramuscu": im   # 357
+    "subq": im   # 137
+    "subcutan": im   # 63
+    "subcut": im   # 62
+    "im (injection)": im   # 36
+    "sub-q": im   # 24
+    "deep im": im   # 20
+    "intra-muscular": im   # 15
+    "intramusc": im   # 15
+    "sq": im   # 11
+    # buccal_sublingual: 6 spellings, 1,190 rows
+    "sl": buccal_sublingual   # 630
+    "sublingual": buccal_sublingual   # 546
+    "buccal": buccal_sublingual   # 11
+    "buc": buccal_sublingual   # 1
+    "bucl": buccal_sublingual   # 1
+    "subl": buccal_sublingual   # 1
+    # intrapleural: 6 spellings, 486 rows
+    "inpl": intrapleural   # 194
+    "intrapleural": intrapleural   # 120
+    "chest tube": intrapleural   # 81
+    "ipl": intrapleural   # 49
+    "intrapleur": intrapleural   # 36
+    "i-pleural": intrapleural   # 6
+    # no_category: 29 spellings, 44,117 rows
+    "rectal": no_category   # 13,096
+    "pr": no_category   # 10,044
+    "re": no_category   # 7,178
+    "rect": no_category   # 4,653
+    "td": no_category   # 2,392
+    "rec": no_category   # 2,329
+    "rtl": no_category   # 1,668
+    "transdermal": no_category   # 1,375
+    "transderma": no_category   # 405
+    "transderm": no_category   # 172
+    "nebulization": no_category   # 115
+    "neb": no_category   # 114
+    "rc": no_category   # 99
+    "trnd": no_category   # 88
+    "inhalation": no_category   # 79
+    "svn": no_category   # 74
+    "inh": no_category   # 57
+    "inhale": no_category   # 49
+    "tdermal": no_category   # 42
+    "inhl": no_category   # 26
+    "in": no_category   # 20
+    "transderm.": no_category   # 10
+    "nasal": no_category   # 7
+    "nebulizer": no_category   # 7
+    "per rectum (rectal)": no_category   # 7
+    "transdermal (transdermal)": no_category   # 5
+    "io": no_category   # 4
+    "inh/neb": no_category   # 1
+    "nb": no_category   # 1
+    # unknown: 56 spellings, 121,138 rows
+    "misc": unknown   # 47,025
+    "device": unknown   # 29,860
+    ".route": unknown   # 22,693
+    "zpyxvend": unknown   # 16,518
+    "injection": unknown   # 1,110
+    "inj": unknown   # 915
+    "swish": unknown   # 610
+    "other": unknown   # 562
+    "ir": unknown   # 468
+    "miscellaneous": unknown   # 374
+    "see instruct": unknown   # 112
+    "none": unknown   # 91
+    "im/iv": unknown   # 82
+    "po/sl": unknown   # 77
+    "xx": unknown   # 74
+    "pl": unknown   # 73
+    "route": unknown   # 65
+    "n/a": unknown   # 52
+    "mis": unknown   # 49
+    "it": unknown   # 44
+    "ix": unknown   # 34
+    "miscellaneou": unknown   # 33
+    "lvf": unknown   # 29
+    "stk": unknown   # 19
+    "iv/im/sc": unknown   # 18
+    "iv/im": unknown   # 15
+    "see chart": unknown   # 13
+    "zz": unknown   # 12
+    "miscellaneous (medical supplies non-drugs) (miscellaneous)": unknown   # 11
+    "po or sl": unknown   # 10
+    "tl": unknown   # 10
+    "x": unknown   # 10
+    "imp": unknown   # 9
+    "op": unknown   # 8
+    "endo": unknown   # 5
+    "ij": unknown   # 5
+    "sp": unknown   # 5
+    "iatc": unknown   # 4
+    "na": unknown   # 4
+    "ve": unknown   # 4
+    ".see order": unknown   # 3
+    "iv/subcut": unknown   # 3
+    "ao": unknown   # 2
+    "bc": unknown   # 2
+    "miscell.": unknown   # 2
+    "note": unknown   # 2
+    "pg": unknown   # 2
+    "ud": unknown   # 2
+    "i-tracheal": unknown   # 1
+    "i-uteral": unknown   # 1
+    "ic": unknown   # 1
+    "il": unknown   # 1
+    "im or iv": unknown   # 1
+    "per": unknown   # 1
+    "regional": unknown   # 1
+    "sc/iv": unknown   # 1
+    # local: 122 spellings, 18,546 rows
+    "ik": local   # 3,603
+    "catheter": local   # 2,559
+    "top": local   # 2,257
+    "topical": local   # 1,885
+    "tp": local   # 920
+    "dwell": local   # 906
+    "intra-cathet": local   # 729
+    "irr": local   # 587
+    "intracathete": local   # 435
+    "epid": local   # 376
+    "intracatheter": local   # 367
+    "topl": local   # 341
+    "both eyes": local   # 324
+    "epidural": local   # 285
+    "mt": local   # 232
+    "left eye": local   # 221
+    "irrigation": local   # 219
+    "intercatheter": local   # 202
+    "right eye": local   # 193
+    "intralumin": local   # 172
+    "ophthalmic": local   # 112
+    "epidur": local   # 107
+    "ip": local   # 104
+    "mucous mem": local   # 99
+    "ia": local   # 70
+    "oph": local   # 69
+    "ep": local   # 62
+    "intrathecal": local   # 60
+    "ic dwell": local   # 59
+    "intraperitoneal": local   # 58
+    "ed": local   # 56
+    "mouth/throat": local   # 48
+    "intra-arterial": local   # 46
+    "intra-arteri": local   # 43
+    "ou": local   # 40
+    "instill": local   # 39
+    "irrig": local   # 37
+    "irrg": local   # 31
+    "topical (top)": local   # 29
+    "intraperit": local   # 27
+    "intraarterial": local   # 25
+    "intra-catheter": local   # 20
+    "swish/spit": local   # 19
+    "left ear": local   # 18
+    "lumens": local   # 18
+    "eyes (both)": local   # 16
+    "rt eye": local   # 16
+    "oral rinse": local   # 15
+    "eye (left)": local   # 14
+    "intratheca": local   # 14
+    "ophth": local   # 13
+    "ear (left)": local   # 12
+    "intra-articular": local   # 12
+    "opht": local   # 12
+    "epi": local   # 11
+    "epidural injection": local   # 11
+    "mm": local   # 11
+    "peritoneal c": local   # 11
+    "right ear": local   # 10
+    "topical (topical)": local   # 10
+    "eye (right)": local   # 9
+    "eye, both": local   # 9
+    "iart": local   # 9
+    "intraarticular": local   # 9
+    "intraperiton": local   # 9
+    "central line": local   # 8
+    "i-ocular": local   # 8
+    "vag": local   # 8
+    "arterial": local   # 7
+    "both ears": local   # 7
+    "each affected eye": local   # 7
+    "ears (each)": local   # 7
+    "eyes (each)": local   # 7
+    "intravitreal": local   # 7
+    "swab": local   # 7
+    "antibio lck": local   # 6
+    "eye, left": local   # 6
+    "eye, right": local   # 6
+    "eyes_both": local   # 6
+    "intracavitary": local   # 6
+    "vaginal": local   # 6
+    "dialysis cat": local   # 5
+    "each eye": local   # 5
+    "ear (right)": local   # 5
+    "inth": local   # 5
+    "pd fluid": local   # 5
+    "sw_spit": local   # 5
+    "catheter lock": local   # 4
+    "opth": local   # 4
+    "otic": local   # 4
+    "botheyes": local   # 3
+    "eye_right": local   # 3
+    "i-peritoneal": local   # 3
+    "intravesic": local   # 3
+    "iv catheter": local   # 3
+    "swish and spit": local   # 3
+    "bladder inst": local   # 2
+    "flush": local   # 2
+    "i-articular": local   # 2
+    "intra-arte": local   # 2
+    "intraocula": local   # 2
+    "intraspinal": local   # 2
+    "intraventric": local   # 2
+    "perineural": local   # 2
+    "va": local   # 2
+    "articular": local   # 1
+    "aur": local   # 1
+    "caudal": local   # 1
+    "dialysis": local   # 1
+    "ex": local   # 1
+    "idermal": local   # 1
+    "instillation": local   # 1
+    "intradermal": local   # 1
+    "intralesio": local   # 1
+    "intralesional": local   # 1
+    "intralumenal": local   # 1
+    "intraocular": local   # 1
+    "irrigate": local   # 1
+    "od": local   # 1
+    "os": local   # 1
+    "soak": local   # 1
+    "swish spit": local   # 1
+    # continuous: 10 spellings, 1,932 rows
+    "pca": continuous   # 1,182
+    "ivdrip": continuous   # 277
+    "iv cont": continuous   # 240
+    "inf": continuous   # 87
+    "intravenous continuous": continuous   # 85
+    "ci": continuous   # 17
+    "iv - continuous infusion (intravenous)": continuous   # 16
+    "epidural infusion": continuous   # 11
+    "pca continuous": continuous   # 11
+    "iv - continuous infusion (injection)": continuous   # 6
+  default: unknown
+  missing: unknown
+
+# Dose = "<number> <unit>" (number may carry thousands commas). Lower-case unit spelling ->
+# med_dose_unit, spelling normalised but never converted (MI-10). `rate` = continuous order (MI-9);
+# `unparsed` and unlisted units give null med_dose and med_dose_unit. Numeric unit codes (3, 8, 5002, ...)
+# are not decoded (open question). Ranges ("1-2 tab"), numbers without a unit, and non-dose text
+# (PYXIS, Manual Charge, empty) also give null.
+dose_units:
+  map:
+    "mg": mg
+    "mcg": mcg
+    "g": g
+    "gm": g
+    "gram": g
+    "ml": ml
+    "units": units
+    "meq": meq
+    "mmol": mmol
+    "mg/kg": mg/kg
+    "tab": tab
+    "tablet": tab
+    "tab(s)": tab
+    "cap": cap
+    "cap(s)": cap
+    "patch": patch
+    "ea": each
+    "each": each
+    "dose": dose
+    "dose(s)": dose
+    "vl": vial
+    "app": application
+    "application": application
+    "apply": application
+    "drop": drop
+    "mcg/hr": rate
+    "mcg/kg/min": rate
+    "mg/hr": rate
+    "mg/min": rate
+    "ml/hr": rate
+    "1": unparsed
+    "3": unparsed
+    "4": unparsed
+    "5": unparsed
+    "8": unparsed
+    "103": unparsed
+    "5001": unparsed
+    "5002": unparsed
+    "5004": unparsed
+    "10021": unparsed
+    "zz": unparsed
+  default: unparsed
+  missing: unparsed

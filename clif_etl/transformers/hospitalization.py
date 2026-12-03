@@ -1,7 +1,7 @@
 import polars as pl
 
 from clif_etl.timeline import HOSP_ADMIT, offset_to_dttm
-from clif_etl.transformers.base import BaseTransformer
+from clif_etl.transformers.base import BaseTransformer, blank_to_null
 
 
 class HospitalizationTransformer(BaseTransformer):
@@ -11,7 +11,10 @@ class HospitalizationTransformer(BaseTransformer):
     def transform(self) -> pl.LazyFrame:
         m = self.mapping
         p = self.scan("patient").select(
-            "patientunitstayid", "age", "hospitaladmitsource", "hospitaldischargelocation", "hospitaldischargeoffset",
+            "patientunitstayid", "age",
+            blank_to_null("hospitaladmitsource").alias("hospitaladmitsource"),  # G-8: an empty value is missing
+            blank_to_null("hospitaldischargelocation").alias("hospitaldischargelocation"),
+            "hospitaldischargeoffset",
         )
         elective = self.scan("apachePredVar").select(
             "patientunitstayid", pl.col("electivesurgery").cast(pl.Int64, strict=False).alias("_elective"),

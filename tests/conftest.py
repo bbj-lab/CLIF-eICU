@@ -56,10 +56,21 @@ NURSE_CHARTING_ROWS = [
     NC(100, 120, "Temperature", "Temperature (C)", "37.5"),
     NC(100, 120, "Temperature", "Temperature (F)", "99.5"),               # duplicate of the Celsius value
     NC(100, 120, "Temperature", "Temperature Location", " Oral "),
+    NC(100, 120, "Temperature", "Temperature Location", ""),             # empty: no site (G-8)
     NC(100, 180, "Temperature", "Temperature (F)", "100.4"),              # Fahrenheit only: 38.0 C
     NC(100, 200, "MAP (mmHg)", "Value", "70"),
     NC(100, 200, "Glasgow coma score", "GCS Total", "15"),                # not a vital
     NC(100, 240, "Temperature", "Temperature (C)", "98.6"),               # Fahrenheit in the Celsius field: 37.0 C
+]
+IO = lambda stay, off, label, value: dict(  # noqa: E731
+    patientunitstayid=stay, intakeoutputoffset=off, cellpath=f"flowsheet|Flowsheet Cell Labels|I&O|{label}",
+    celllabel=label.rsplit("|", 1)[-1], cellvaluenumeric=value)
+INTAKE_OUTPUT_ROWS = [
+    IO(100, 300, "Weight|Bodyweight (kg)", 81.5),
+    IO(100, 300, "Weight|Bodyweight (lb)", 179.7),                       # the same weight in pounds: not read
+    IO(100, 900, "Weight|Bodyweight (kg)", 0.0),                         # "not recorded": dropped
+    IO(100, 60, "Output (ml)|Urine", 300.0),                             # not a vital
+    IO(200, 400, "Weight|Bodyweight (kg)", 88.0),                        # stay 200's discharge weight, as charted
 ]
 VITAL_PERIODIC_ROWS = [dict(patientunitstayid=100, observationoffset=5, heartrate=90, sao2=97, respiration=18,
                             temperature=None, systemicsystolic=None, systemicdiastolic=None, systemicmean=None)]
@@ -89,20 +100,26 @@ LAB_ROWS = [
     LAB(142, "-lymphs", 1.1, "1.1", None, 160),                           # blank unit: ambiguous, excluded
     LAB(150, "Total CO2", 40.0, "40", "mm(hg)", 170),                     # a pCO2 value: excluded
     LAB(151, "Total CO2", 25.0, "25", None, 170),                         # blank unit accepted for Total CO2
+    LAB(155, "Total CO2", 24.0, "24", "mmol/L", 175),                     # drawn with a blood gas: excluded (L-6)
+    LAB(155, "pH", 7.4, "7.40", None, 175),
+    LAB(155, "HCO3", 23.0, "23", "mmol/L", 175),                          # blood-gas bicarbonate: not read (L-6)
     LAB(160, "WBC x 1000", 10.2, "10.2", "K/mm cu", 180),                 # any spelling accepted ("*")
+    LAB(170, "chloride", None, "", "mmol/L", 190),                        # empty result: no row (G-8)
 ]
 
 
 def write_staged(staged: Path, patient_rows=PATIENT_ROWS) -> None:
     staged.mkdir(parents=True, exist_ok=True)
     patient = pl.DataFrame(patient_rows).with_columns(
-        pl.col("patientunitstayid").replace_strict({k: v[i] for k, v in MEASURES.items()}, return_dtype=pl.Float64)
+        pl.col("patientunitstayid").replace_strict({k: v[i] for k, v in MEASURES.items()}, default=None,
+                                                   return_dtype=pl.Float64)
         .alias(col) for i, col in enumerate(["admissionheight", "admissionweight", "dischargeweight"]))
     patient.write_parquet(staged / "patient.parquet")
     pl.DataFrame(HOSPITAL_ROWS).write_parquet(staged / "hospital.parquet")
     pl.DataFrame(APACHE_ROWS).write_parquet(staged / "apachePredVar.parquet")
     pl.DataFrame(NURSE_CHARTING_ROWS).write_parquet(staged / "nurseCharting.parquet")
     pl.DataFrame(VITAL_PERIODIC_ROWS).write_parquet(staged / "vitalPeriodic.parquet")
+    pl.DataFrame(INTAKE_OUTPUT_ROWS).write_parquet(staged / "intakeOutput.parquet")
     pl.DataFrame(LAB_ROWS).write_parquet(staged / "lab.parquet")
 
 

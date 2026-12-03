@@ -3,9 +3,14 @@ import polars as pl
 from clif_etl.timeline import offset_to_dttm
 from clif_etl.transformers.base import BaseTransformer
 
+KEY = ["hospitalization_id", "in_dttm"]  # clifpy's composite key
+
 
 class AdtTransformer(BaseTransformer):
-    """One ADT row per ICU unit stay (eICU records no ward, ED or OR locations)."""
+    """One ADT row per ICU unit stay (eICU records no ward, ED or OR locations).
+
+    A-3: of unit stays of one hospitalization that start in the same minute, only the longest is kept.
+    """
 
     name = "adt"
     sources = ("hospital",)
@@ -21,7 +26,7 @@ class AdtTransformer(BaseTransformer):
             .join(p, on="patientunitstayid", how="inner")
             .join(hospitals, on="hospitalid", how="left")
         )
-        return lf.select(
+        rows = lf.select(
             "hospitalization_id",
             pl.col("hospitalid").cast(pl.String).alias("hospital_id"),
             self.value_map("hospital_type", "_teaching").alias("hospital_type"),
@@ -30,4 +35,15 @@ class AdtTransformer(BaseTransformer):
             pl.col("unittype").alias("location_name"),
             pl.lit(m["location_category"]).alias("location_category"),
             self.value_map("location_type", "unittype").alias("location_type"),
-        ).sort("hospitalization_id", "in_dttm")
+            pl.col("unitdischargeoffset").alias("_length"),  # minutes from unit admission to unit discharge
+            "unitvisitnumber",
+            "patientunitstayid",
+        )
+        # A-3: one row per (hospitalization_id, in_dttm): the longest unit stay, then the lowest
+        # unitvisitnumber and patientunitstayid (G-5).
+        return (
+            rows.sort(*KEY, "_length", "unitvisitnumber", "patientunitstayid",
+                      descending=[False, False, True, False, False], nulls_last=True)
+            .unique(subset=KEY, keep="first", maintain_order=True)
+            .drop("_length", "unitvisitnumber", "patientunitstayid")
+        )

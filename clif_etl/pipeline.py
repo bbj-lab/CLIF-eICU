@@ -36,7 +36,17 @@ TRANSFORMER_REGISTRY = {
 }
 
 
+# CLIF tables eICU cannot provide, with the reason (see DECISIONS.md).
+NOT_AVAILABLE = {
+    "microbiology_nonculture": "eICU has no PCR results for C. difficile, SARS-CoV-2 or RSV, the only tests CLIF 2.1 "
+                               "lists (MN-1)",
+    "patient_procedures": "eICU has no CPT, ICD-10-PCS or HCPCS procedure codes and no billing times (PP-1)",
+}
+
+
 def transformer_class(table: str):
+    if table in NOT_AVAILABLE:
+        raise SystemExit(f"CLIF table '{table}' is not available from eICU: {NOT_AVAILABLE[table]}")
     module, cls = TRANSFORMER_REGISTRY[table].split(":")
     try:
         mod = importlib.import_module(f"clif_etl.transformers.{module}")

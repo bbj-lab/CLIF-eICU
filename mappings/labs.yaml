@@ -9,10 +9,13 @@
 #
 # A labname may appear more than once with disjoint units, e.g. differentials reported as % or as
 # absolute counts (L-5). `below`/`below_factor` re-scale implausibly small values (L-4).
+# `not_drawn_with` drops a lab's draws when one of the listed labs was drawn in the same unit stay at
+# the same minute (L-6).
 #
 # Not mapped (no CLIF 2.1 category): Hct, RBC and indices, RDW, MPV, bands, anion gap, base excess
 # and deficit, methemoglobin, carboxyhemoglobin, CPK, BNP, lipids, lipase, amylase, thyroid tests,
 # drug levels, urine/CSF/body-fluid tests, and the ventilator settings charted with blood gases (L-11).
+# Not mapped: blood-gas HCO3, since CLIF's bicarbonate is the chemistry value (L-6).
 
 specimen_category: blood/plasma/serum   # every mapped test is a blood test
 
@@ -72,10 +75,13 @@ labs:
   - {labname: chloride, lab_category: chloride, units: {mmol/l: 1, meq/l: 1, mmoll: 1}}
   # blank-unit bicarbonate rows (107, median 40) are not plausible bicarbonate values
   - {labname: bicarbonate, lab_category: bicarbonate, units: {mmol/l: 1, meq/l: 1, mmole/l: 1, meq/ml: 1, mmoll: 1}}
-  # CLIF bicarbonate covers total CO2 and blood-gas HCO3 (L-6). Total CO2 reported in mm(hg)
-  # (3,806 rows, median 40) are pCO2 values and are excluded.
-  - {labname: Total CO2, lab_category: bicarbonate, units: {mmol/l: 1, meq/l: 1, "": 1, mm/l: 1}}
-  - {labname: HCO3, lab_category: bicarbonate, units: {mmol/l: 1, meq/l: 1, mm/l: 1}}
+  # CLIF bicarbonate is the chemistry value, "not from ABG/VBG" (L-6). eICU's Total CO2 is either a
+  # chemistry CO2 or a blood gas's calculated total CO2, so it is read only when no blood gas was drawn
+  # at the same minute. Total CO2 reported in mm(hg) (3,806 rows, median 40) are pCO2 values and are excluded.
+  - {labname: Total CO2, lab_category: bicarbonate, units: {mmol/l: 1, meq/l: 1, "": 1, mm/l: 1},
+     not_drawn_with: [pH, paO2, paCO2]}
+  # Not read: HCO3 (390,863 rows), the blood gas's calculated bicarbonate; 97.9% of its draws come with
+  # a pH, paO2 or paCO2 (L-6).
   - {labname: BUN, lab_category: bun, units: {mg/dl: 1, "": 1}}
   - {labname: creatinine, lab_category: creatinine, units: {mg/dl: 1}}
   - {labname: glucose, lab_category: glucose_serum, units: {mg/dl: 1}}

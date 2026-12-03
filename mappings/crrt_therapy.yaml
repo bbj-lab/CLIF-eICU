@@ -1,0 +1,15 @@
+# CLIF crrt_therapy <- eICU v2.0 `treatment`. See DECISIONS.md (CR-1 ... CR-7).
+#
+# eICU documents that a continuous renal replacement therapy is in use, never its settings, so the flow and
+# fluid-rate columns are null (CR-4). One row per hospitalization, minute and mode, at the time the treatment
+# entry was made (CR-6).
+
+treatments:   # treatmentstring -> crrt_mode_category, matched exactly (CR-2)
+  "renal|dialysis|C V V H D": cvvhd   # 5,563 entries, 1,138 unit stays, 77 hospitals
+  "renal|dialysis|C V V H": cvvh      # 1,550 entries, 330 unit stays, 44 hospitals
+  # Not CRRT (CR-3): intermittent hemodialysis ("renal|dialysis|hemodialysis..."), peritoneal dialysis,
+  # "C A V H D" (12 entries, arteriovenous), dialysis catheter insertion and access surgery.
+  # Not mapped, for the project owner to confirm (CR-5):
+  #   "renal|dialysis|ultrafiltration (fluid removal only)..." (4 strings, 391 entries): scuf or isolated UF?
+  #   "renal|dialysis|SLED" (46 entries): a prolonged intermittent dialysis, while avvh is a hemofiltration.
+# Not read (CR-7): intakeOutput CRRT, "Hemofiltration" and dialysis volumes, which name no mode.

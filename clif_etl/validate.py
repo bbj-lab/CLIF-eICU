@@ -1,7 +1,8 @@
 """Validate a CLIF output table against the vendored CLIF 2.1 (clifpy) schema.
 
 Checks: required columns present, column data types, null rates of required
-columns, permissible category values, and duplicate composite keys. This is a
+columns, permissible category values, duplicate composite keys, plausible
+ranges, lab reference units, and end times before start times. This is a
 fast built-in check; clifpy itself can be run on the output for its full
 validation suite.
 """
@@ -53,6 +54,7 @@ def validate(path: Path, table: str) -> pl.DataFrame:
 
     _check_ranges(lf, schema, add)
     _check_lab_units(lf, schema, have, add)
+    _check_time_order(lf, have, add)
 
     keys = schema.get("composite_keys") or []
     if keys and all(isinstance(k, str) for k in keys):  # clifpy lists one key as a flat list of columns
@@ -91,6 +93,20 @@ def _check_ranges(lf: pl.LazyFrame, schema: dict, add) -> None:
             r = ranges[cat]
             add("warning", "outside_range", f"{val_col}[{cat}]", n_out,
                 f"{n_out / n:.3%} of {n:,} values outside clifpy range [{r['min']}, {r['max']}]")
+
+
+# Times that must not run backwards. Rows that do are reported, not changed (DECISIONS.md G-3, H-5).
+TIME_ORDER = [("admission_dttm", "discharge_dttm"), ("in_dttm", "out_dttm"),
+              ("lab_order_dttm", "lab_collect_dttm"), ("lab_collect_dttm", "lab_result_dttm"),
+              ("order_dttm", "collect_dttm"), ("collect_dttm", "result_dttm")]
+
+
+def _check_time_order(lf: pl.LazyFrame, have, add) -> None:
+    for start, end in TIME_ORDER:
+        if start in have and end in have:
+            n = lf.select((pl.col(end) < pl.col(start)).sum()).collect().item() or 0
+            if n:
+                add("warning", "end_before_start", end, n, f"{n:,} rows have {end} before {start}")
 
 
 def _check_lab_units(lf: pl.LazyFrame, schema: dict, have, add) -> None:

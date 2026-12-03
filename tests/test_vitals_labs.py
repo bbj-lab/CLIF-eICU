@@ -2,6 +2,7 @@ import shutil
 from datetime import datetime, timedelta, timezone
 
 import polars as pl
+import pytest
 import yaml
 
 from clif_etl.config import load_config
@@ -36,8 +37,12 @@ def test_vitals(project):
     assert rows[("MAP (mmHg)", at(200))]["vital_category"] == "map"
     assert abs(rows[("Temperature (C)", at(240))]["vital_value"] - 37.0) < 1e-9  # 98.6 charted as "Celsius"
     assert not v.filter(pl.col("vital_name").str.starts_with("vitalPeriodic")).height  # monitor off by default
-    weights = v.filter(pl.col("vital_category") == "weight_kg").sort("vital_value")["vital_value"].to_list()
-    assert weights == [80.0, 88.0, 90.0]  # the 0 discharge weight of stay 100 is dropped
+    weights = v.filter(pl.col("vital_category") == "weight_kg").sort("vital_value")
+    # V-6: admission weights at unit admission, intake/output weights at their charting time; values <= 0
+    # and the patient table's discharge weight are not read
+    assert weights.select("vital_name", "vital_value").rows() == [
+        ("admissionweight", 80.0), ("Bodyweight (kg)", 81.5), ("Bodyweight (kg)", 88.0), ("admissionweight", 90.0)]
+    assert rows[("Bodyweight (kg)", at(300))]["vital_value"] == 81.5
     assert set(v["vital_category"]) == {"heart_rate", "sbp", "temp_c", "map", "height_cm", "weight_kg"}
 
 
@@ -83,7 +88,38 @@ def test_labs(project):
     lymphs = dict(by("-lymphs").select("lab_category", "lab_value_numeric").iter_rows())
     assert lymphs == {"lymphocytes_absolute": 1.2, "lymphocytes_percent": 12.0}  # blank unit excluded
     assert by("-lymphs").filter(pl.col("lab_category") == "lymphocytes_absolute")["reference_unit"][0] == "10^3/ul"
-    assert by("Total CO2")["lab_value_numeric"].to_list() == [25.0]  # the mm(hg) row is excluded
+    assert by("Total CO2")["lab_value_numeric"].to_list() == [25.0]  # mm(hg) and with a blood gas: excluded
+    assert by("HCO3").height == 0 and by("pH")["lab_category"].to_list() == ["ph_arterial"]
     assert by("WBC x 1000")["lab_value_numeric"].to_list() == [10.2]
     assert "Hct" not in labs["lab_name"].to_list()
-    assert labs.height == 14
+    assert by("chloride").height == 0  # empty result (G-8)
+    assert labs.height == 15
+
+
+def _lab_item(name, **change):
+    def edit(m):
+        item = next(it for it in m["labs"] if it["labname"] == name)
+        item.update(change)
+        return m
+    return edit
+
+
+@pytest.mark.parametrize("edit", [
+    _lab_item("sodium", extra=1),
+    _lab_item("sodium", below=2.5),
+    _lab_item("Total CO2", not_drawn_with="pH"),
+    _lab_item("Total CO2", not_drawn_with=[]),
+    _lab_item("Total CO2", not_drawn_with=["Total CO2"]),
+    _lab_item("-lymphs", not_drawn_with=["pH"]),
+], ids=["unknown item key", "below without below_factor", "not_drawn_with not a list", "not_drawn_with empty",
+        "not_drawn_with itself", "not_drawn_with on a lab listed twice"])
+def test_malformed_lab_mapping_raises(project, tmp_path, edit):
+    mappings = tmp_path / "mappings"
+    shutil.copytree(REPO / "mappings", mappings)
+    path = mappings / "labs.yaml"
+    path.write_text(yaml.safe_dump(edit(yaml.safe_load(path.read_text()))))
+    cfg = yaml.safe_load(project.read_text())
+    cfg["mappings_path"] = str(mappings)
+    project.write_text(yaml.safe_dump(cfg))
+    with pytest.raises(ValueError, match="labs.yaml"):
+        run_pipeline(load_config(project), tables=["labs"])

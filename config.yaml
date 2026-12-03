@@ -14,7 +14,17 @@ clif_tables:
   adt: 1
   vitals: 1
   labs: 1
+  medication_admin_continuous: 1
+  medication_admin_intermittent: 1
+  respiratory_support: 1
+  patient_assessments: 1
   code_status: 1
+  hospital_diagnosis: 1
+  microbiology_culture: 1
+  microbiology_susceptibility: 1
+  crrt_therapy: 1
+  position: 1
+  ecmo_mcs: 1
 
 # eICU stores times as minutes relative to each ICU unit admission, plus the
 # clock time of hospital admission and the hospital discharge year. Each

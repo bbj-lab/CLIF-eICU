@@ -1,16 +1,17 @@
-# CLIF adt <- eICU v2.0 patient + hospital tables, one row per ICU unit stay.
-# eICU contains only ICU stays: time on wards, in the ED or in the OR is not recorded. See DECISIONS.md (A-1 ... A-3).
+# CLIF adt <- eICU v2.0 patient + hospital tables, one row per ICU unit stay. Of unit stays of one
+# hospitalization that start in the same minute, only the longest is kept (A-3).
+# eICU contains only ICU stays: time on wards, in the ED or in the OR is not recorded. See DECISIONS.md (A-1 ... A-4).
 
 location_category: icu
 
-location_type:                      # patient.unittype; mapping taken from the earlier eICU-CLIF project
+location_type:                      # patient.unittype (A-2); an unlisted unit type is an error
   map:
     Med-Surg ICU: general_icu
     MICU: medical_icu
     Cardiac ICU: cardiac_icu
     SICU: surgical_icu
     CCU-CTICU: mixed_cardiothoracic_icu
-    Neuro ICU: neuro_icu
+    Neuro ICU: mixed_neuro_icu      # A-2: 27% of its unit stays are operative admissions
     CSICU: cardiothoracic_surgical_icu
     CTICU: cardiothoracic_surgical_icu
 

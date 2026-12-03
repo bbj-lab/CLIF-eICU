@@ -1,0 +1,592 @@
+# CLIF respiratory_support <- eICU v2.0. See DECISIONS.md (RS-1 ... RS-13).
+#
+# Sources (RS-1):
+#   respiratoryCharting  respiratory therapist flowsheet: settings, observations, O2 device, ventilator
+#                        mode, ventilator type and airway labels, at respchartoffset;
+#   nurseCharting        "O2 Admin Device" and "O2 L/%" (vital-signs flowsheet), at nursingchartoffset;
+#   lab                  ventilator settings reported with blood gases, at labresultoffset;
+#   respiratoryCare      airway type, at respcarestatusoffset (tracheostomy only).
+# One row per hospitalization and minute at which anything below was charted. Values are as charted
+# at that minute: nothing is carried forward (clifpy's waterfall does that) (RS-2).
+# Labels, units and texts are matched exactly; device and mode texts after trimming, collapsing
+# spaces and lower-casing (RS-3, RS-4).
+# Precedence at one minute: the order listed here, then the latest entry, then the highest row id
+# (RS-3, RS-5).
+
+numeric:                    # CLIF column -> sources in precedence order (RS-3)
+  # convert (RS-6): fraction_or_percent keeps 0-1 as a fraction, divides 21-100 by 100 and drops other
+  # values; litres_or_ml multiplies values in (0, 3] by 1000, since a tidal volume that small can only
+  # be in litres (median 0.5 in every tidal-volume label). Lab sources list the reported units they
+  # accept (labmeasurenameinterface); other units are not read. `hospitals` reads a source only at the
+  # listed hospitals (patient.hospitalid), `not_hospitals` everywhere else (RS-13).
+  fio2_set:
+    - {table: respiratoryCharting, label: FiO2, convert: fraction_or_percent}          # 3,075,308 rows
+    - {table: respiratoryCharting, label: "FIO2 (%)", convert: fraction_or_percent}     # 144,478
+    - {table: respiratoryCharting, label: O2 Percentage, convert: fraction_or_percent}  # 116,672
+    - {table: respiratoryCharting, label: "Set Fraction of Inspired Oxygen (FIO2)", convert: fraction_or_percent}  # 7,579
+    - {table: lab, label: FiO2, units: ["%", "", FIO2], convert: fraction_or_percent}  # 214,819 + 135,965 + 8
+    - {table: lab, label: LPM O2, units: ["%"], convert: fraction_or_percent}          # 469: reported in %
+  lpm_set:
+    - {table: respiratoryCharting, label: LPM O2}                                       # 1,018,832
+    - {table: respiratoryCharting, label: Oxygen Flow Rate}                             # 26,711
+    - {table: lab, label: LPM O2, units: [L/min, LPM, "", L/MIN, Liters/min, L, liter]} # 27,702
+    - {table: lab, label: FiO2, units: [lpm]}                                           # 2,087: reported in lpm
+  tidal_volume_set:
+    - {table: respiratoryCharting, label: Tidal Volume (set), convert: litres_or_ml}    # 1,034,549; 1,971 in (0, 3]
+    - {table: respiratoryCharting, label: Adult Con Setting Set Vt, convert: litres_or_ml}  # 61,323
+    - {table: respiratoryCharting, label: "Set Vt (Servo,LTV)", convert: litres_or_ml}  # 49,825
+    - {table: respiratoryCharting, label: Set Vt (Drager), convert: litres_or_ml}       # 17,069; 99.8% <= 1
+    # RS-13: at hospitals 243-245 "TV/kg IBW" holds the set volume (median 500 mL, 99.8% multiples of 10),
+    # and no other set tidal volume is charted there; elsewhere it is the ratio (median 7.5 mL/kg)
+    - {table: respiratoryCharting, label: TV/kg IBW, hospitals: [243, 244, 245], convert: litres_or_ml}  # 21,353
+    - {table: lab, label: TV, units: ["", mL, mls, ml, ML, MLS, cc, L], convert: litres_or_ml}  # 94,143
+    # Not read: lab TV in L/min (103 rows), half of them <= 3, so neither mL nor L.
+  resp_rate_set:
+    - {table: respiratoryCharting, label: Vent Rate}                                    # 1,128,156
+    - {table: respiratoryCharting, label: Adult Con Setting Set RR}                     # 64,578
+    - {table: respiratoryCharting, label: NIV Setting Set_RR}                           # 3,110
+    - {table: lab, label: Vent Rate, units: ["", /Min, b/min, /min, bpm, resp/min, BPM, br/min, /MIN]}  # 55,243
+  pressure_control_set:
+    - {table: respiratoryCharting, label: Pressure Control}                             # 83,246
+    - {table: lab, label: Pressure Control, units: ["", cm H2O, cm H20, CM H20, cmH2O]} # 2,300
+  pressure_support_set:
+    - {table: respiratoryCharting, label: Pressure Support}                             # 371,161
+    - {table: respiratoryCharting, label: PS}                                           # 8,746
+    - {table: respiratoryCharting, label: PS above PEEP}                                # 7,040
+    - {table: lab, label: Pressure Support, units: ["", cmH2O, cmH20, cm/H2O, cm H2O, CM/H2O, CM H20, CmH2O, CWP, cm H20, CM]}  # 24,537
+  flow_rate_set:
+    - {table: respiratoryCharting, label: Peak Flow}                                    # 128,859
+    - {table: respiratoryCharting, label: Inspiratory Flow Rate}                        # 11,434
+    - {table: respiratoryCharting, label: Insp Flow (l/min)}                            # 7,120
+  peak_inspiratory_pressure_set:                                                        # IPAP (CLIF guide, step 8)
+    - {table: respiratoryCharting, label: IPAP}                                         # 4,169
+    - {table: respiratoryCharting, label: "B1: IPAP"}                                   # 2,480
+  peep_set:                                                                             # PEEP, CPAP and EPAP
+    - {table: respiratoryCharting, label: PEEP}                                         # 1,464,808
+    - {table: respiratoryCharting, label: PEEP/CPAP}                                    # 126,638
+    - {table: respiratoryCharting, label: CPAP}                                         # 25,006
+    - {table: respiratoryCharting, label: EPAP}                                         # 4,383
+    - {table: respiratoryCharting, label: "B2: EPAP"}                                   # 2,600
+    - {table: respiratoryCharting, label: NIV Setting EPAP}                             # 8,698
+    - {table: lab, label: PEEP, units: ["", cmH2O, cm/H2O, "cmH?O", cm H2O, cmH20, cm H20, CWP, CM/H20, CM/H2O, cm, CmH2O]}  # 112,830
+  tidal_volume_obs:                                                                     # exhaled volumes
+    - {table: respiratoryCharting, label: Exhaled TV (machine), convert: litres_or_ml}  # 478,980; 3,237 in (0, 3]
+    - {table: respiratoryCharting, label: Exhaled TV (patient), convert: litres_or_ml}  # 424,724; 9,471 in (0, 3]
+    - {table: respiratoryCharting, label: Tidal Volume Observed (VT), convert: litres_or_ml}  # 50,564
+    - {table: respiratoryCharting, label: Exhaled Vt, convert: litres_or_ml}            # 22,019
+  resp_rate_obs:                                                                        # total rate
+    - {table: respiratoryCharting, label: Total RR}                                     # 1,317,809
+    - {table: respiratoryCharting, label: f Total}                                      # 74,287
+    - {table: respiratoryCharting, label: Resp Rate Total}                              # 25,003
+  plateau_pressure_obs:
+    - {table: respiratoryCharting, label: Plateau Pressure}                             # 372,398 (18,943 repeat a value at the same minute)
+  peak_inspiratory_pressure_obs:
+    - {table: respiratoryCharting, label: Peak Insp. Pressure}                          # 661,865
+  minute_vent_obs:          # L/min
+    # RS-13: at hospitals 243-245 "Exhaled MV" is the exhaled tidal volume: it equals Exhaled Vt at all
+    # 22,014 minutes with both (median 510 mL); "Measured Ve" is their minute ventilation
+    - {table: respiratoryCharting, label: Exhaled MV, not_hospitals: [243, 244, 245]}   # 556,996 of 579,068
+    - {table: respiratoryCharting, label: Measured Ve}                                  # 25,376
+    - {table: respiratoryCharting, label: MVe}                                          # 20,686
+    - {table: respiratoryCharting, label: Adult Con Pt/Vent MinuteVentil}               # 55,428
+  mean_airway_pressure_obs:
+    - {table: respiratoryCharting, label: Mean Airway Pressure}                         # 696,659 (24,916 repeat a value at the same minute)
+  # Not read (RS-3): RR (patient) 2,403,325, the spontaneous rate, also charted for patients on
+  # nasal cannula or room air; TV/kg IBW outside hospitals 243-245, a ratio; Exhaled MV at hospitals
+  # 243-245, a copy of Exhaled Vt (RS-13); Vti, Adult Con Pt/Vent InspiratorTV and "Tidal Volume,
+  # Delivered", inspired volumes; "Inspiratory Pressure, Set", 78% zeros; alarms, trigger sensitivities,
+  # compliance, SaO2. eICU charts no inspiratory time or measured PEEP, so inspiratory_time_set and
+  # peep_obs are null.
+
+o2_flow_or_percent:         # sources whose values are an O2 flow or an FiO2 percentage (RS-7)
+  flow_max: 15              # 0-15 -> lpm_set
+  percent_min: 21           # 21-100 -> fio2_set / 100; other values are dropped
+  ignore_with_device: [High Flow NC]  # not read at a minute whose device is high-flow nasal cannula
+  sources:                  # after every numeric source of lpm_set and fio2_set, in this order
+    - {table: nurseCharting, label: O2 L/%}                                             # 1,984,890
+    - {table: lab, label: FiO2, units: ["%/L", "% or L"]}                               # 7,228
+
+devices:                    # device_name and device_category (RS-4, RS-5)
+  sources:                  # precedence order at one minute
+    - {table: respiratoryCharting, label: O2 Device}                                    # 482,085
+    - {table: respiratoryCharting, label: Oxygen Delivery Method}                       # 46,062
+    - {table: respiratoryCharting, label: Non-invasive Ventilation Mode}                # 4,404; device names
+    - {table: respiratoryCharting, label: Bipap Delivery Mode}                          # 2,358; BiPAP interfaces
+    - {table: respiratoryCharting, label: RETIRED O2 Device}                            # 1,403
+    - {table: nurseCharting, label: O2 Admin Device}                                    # 1,296,498
+  # Reviewed by hand: every respiratoryCharting text and every nurse text charted >= 20 times, 409
+  # texts covering 99.6% of device rows. A text that is not listed keeps its device_name, with
+  # device_category null. Vocabulary (RS-4): venturi masks -> Other, and
+  # T-pieces -> Trach Collar (mCIDE 2.1 examples); Oxymizer -> Face Mask (mCIDE vocabulary);
+  # aerosol or mist without a named interface -> Other; a text naming two devices takes the one that
+  # sets the FiO2 (venturi mask + NC -> Other; NC + face tent -> Face Mask).
+  categories:            # normalised text -> device_category (RS-4); counts are rows over all device sources
+    "IMV":    # 92 texts, 619,956 rows
+      - "ventilator"                                   # 583,380
+      - "vent"                                         # 21,055
+      - "mechanical ventilator"                        # 8,779
+      - "vented"                                       # 1,672
+      - "ett"                                          # 764
+      - "vent:ac22,300,+5"                             # 205
+      - "trach to vent"                                # 171
+      - "ventilator/ac-20"                             # 145
+      - "v"                                            # 142
+      - "ventilator/trach"                             # 141
+      - "ac/vc 18/400/+5"                              # 120
+      - "vent simv"                                    # 119
+      - "ventilator-ac"                                # 111
+      - "trach/vent"                                   # 103
+      - "ac 18/320/35/+5"                              # 102
+      - "ventilator/ac-30"                             # 102
+      - "ventilator/ac"                                # 91
+      - "vent:ac16,450,+5"                             # 85
+      - "ac 14 250 40+5"                               # 84
+      - "ett oral"                                     # 81
+      - "trach/cpap"                                   # 81
+      - "trach to ventilator"                          # 79
+      - "ac 16/400/50%/+5"                             # 73
+      - "ventilator, a/c"                              # 72
+      - "ac14, 450, 35%, +5"                           # 69
+      - "ac16/tv350/+5peep/"                           # 65
+      - "vent: ac 28, 500, +10"                        # 61
+      - "ventilator ac 22, tv450, peep 5, 40% oxygen"  # 60
+      - "ventilator/ac-26"                             # 53
+      - "vent:ac/vc34,430,+10"                         # 48
+      - "vent:ac22,600,+5"                             # 48
+      - "vent +10, 400, 14"                            # 47
+      - "ventilator/ecmo"                              # 46
+      - "vrd vent"                                     # 44
+      - "ac 14 400 50% +5"                             # 42
+      - "ventilator #8@23cm"                           # 42
+      - "ventilator/ac-24"                             # 42
+      - "vent/pressure support"                        # 41
+      - "simv"                                         # 40
+      - "ac-16,450,50%+ 5"                             # 39
+      - "ac16/350/50/5"                                # 39
+      - "ac/vent"                                      # 38
+      - "ac 20 400-45-10"                              # 37
+      - "ac 12 400 35% + 5"                            # 36
+      - "ac 15/320/35/+8"                              # 35
+      - "trach vent"                                   # 35
+      - "ac 12 400 40% +5"                             # 35
+      - "simv 8/tv 350/+5peep/+14ps"                   # 33
+      - "ventilator/ac-32"                             # 32
+      - "ac15/400/40%/peep8"                           # 32
+      - "ventilatorac/20/+5"                           # 31
+      - "vent +4, 310, 16"                             # 31
+      - "vent:ac30,350,"                               # 31
+      - "vdr"                                          # 31
+      - "vnt"                                          # 30
+      - "ventilator/ps"                                # 29
+      - "ac 20 400-50-10"                              # 28
+      - "ac-16,450,70%+ 5"                             # 28
+      - "ac 10/400/40%/+5"                             # 28
+      - "ps/cpap"                                      # 28
+      - "ventilator/ac-18"                             # 28
+      - "trach/ventilator"                             # 28
+      - "ac 12 450 50 5"                               # 28
+      - "ac"                                           # 27
+      - "cpap/ps"                                      # 27
+      - "ac 14 400 40% +5"                             # 27
+      - "vent:simv10,420ps15,+5"                       # 26
+      - "ac 10/400/40+5"                               # 26
+      - "vent:ac 16,370,+6"                            # 26
+      - "a/c 14 480 50% + 10"                          # 25
+      - "ac10 500 60 5"                                # 25
+      - "vent +8, 310, 15"                             # 25
+      - "ventilator ac 500/8/50/32"                    # 25
+      - "ventilatorac/30/380/+10"                      # 25
+      - "vent/ac"                                      # 25
+      - "bennett 840"                                  # 24
+      - "a/c 14 480 60% + 10"                          # 24
+      - "ac12, 280, 100%, +5"                          # 23
+      - "ventilator/ac-10"                             # 23
+      - "vent:ac30,350,+5"                             # 23
+      - "ventilator/ac20/440/8"                        # 23
+      - "ac16, 400, 70%, +5"                           # 22
+      - "ac22/400/50%/+5"                              # 22
+      - "simv 8/350/ps14/40%/7"                        # 22
+      - "ac10 450 40% +5"                              # 22
+      - "ac18/450/35%/5"                               # 22
+      - "ac 16,450,50%+ 5"                             # 21
+      - "ac16 400 40% +5"                              # 21
+      - "ac12/400/40%/5"                               # 20
+      - "ac15/355/40%/5"                               # 20
+      - "simv 8"                                       # 20
+      - "ventilator/ac/18"                             # 20
+    "NIPPV":    # 43 texts, 79,966 rows
+      - "bipap/cpap"                                   # 46,423
+      - "bi-pap"                                       # 15,818
+      - "bipap"                                        # 9,335
+      - "facial bipap mask"                            # 2,247
+      - "s/t"                                          # 1,949
+      - "niv"                                          # 1,873
+      - "bipap 12/5"                                   # 263
+      - "bipap 15/8"                                   # 182
+      - "bipap 10/5"                                   # 171
+      - "mask vent"                                    # 159
+      - "bipap 15/5"                                   # 138
+      - "nimv"                                         # 114
+      - "bipap/cpap 12/5"                              # 107
+      - "nasal bipap mask"                             # 94
+      - "avaps"                                        # 89
+      - "bipap 14/8"                                   # 69
+      - "bipap15/8"                                    # 64
+      - "bipap 14/6"                                   # 64
+      - "bipap10/5"                                    # 62
+      - "bipap12/5"                                    # 53
+      - "bipap 12/6"                                   # 52
+      - "bipap 14/7"                                   # 45
+      - "bipap 18/5"                                   # 43
+      - "bipap 12/8"                                   # 40
+      - "bipap/cpap 15/4"                              # 39
+      - "bipap 14/5"                                   # 38
+      - "bipap/cpap 15/8"                              # 35
+      - "bipap 20/5"                                   # 34
+      - "bipap/cpap 10"                                # 34
+      - "bipap15/5"                                    # 32
+      - "bipap/cpap 12/6"                              # 30
+      - "bipap/cpap 12/8"                              # 27
+      - "bipap/cpap 10/5"                              # 26
+      - "vpap"                                         # 26
+      - "bipap (10/5)"                                 # 26
+      - "bipap/cpap, 20/7"                             # 26
+      - "bipap 20/8"                                   # 21
+      - "bipap 16/8"                                   # 21
+      - "avap"                                         # 20
+      - "nivm"                                         # 20
+      - "nivv"                                         # 20
+      - "bipap/"                                       # 20
+      - "nasal pillows"                                # 17
+    "CPAP":    # 10 texts, 9,617 rows
+      - "cpap"                                         # 9,236
+      - "cpap 10"                                      # 93
+      - "/cpap"                                        # 65
+      - "home cpap"                                    # 48
+      - "cpap 10/5"                                    # 41
+      - "cpap/12"                                      # 36
+      - "cpap (home cpap)"                             # 29
+      - "cpap from home"                               # 25
+      - "cpap/6"                                       # 22
+      - "cpap 15"                                      # 22
+    "High Flow NC":    # 69 texts, 59,151 rows
+      - "high flow nasal cannula"                      # 34,636
+      - "hfnc"                                         # 5,202
+      - "heated high flow nasal cannula"               # 5,085
+      - "high flow"                                    # 3,713
+      - "hi flow"                                      # 1,320
+      - "hiflow"                                       # 1,301
+      - "hhfnc"                                        # 1,068
+      - "nchh"                                         # 864
+      - "hi-flow"                                      # 653
+      - "high flow nc"                                 # 474
+      - "vapotherm"                                    # 421
+      - "highflow"                                     # 349
+      - "hf"                                           # 307
+      - "hi-flo"                                       # 279
+      - "high-flow"                                    # 266
+      - "hiflo"                                        # 259
+      - "hi flow nasal cannula"                        # 213
+      - "optiflow"                                     # 206
+      - "hi flo"                                       # 179
+      - "hhf"                                          # 153
+      - "optiflo"                                      # 103
+      - "hf nasal cannula"                             # 96
+      - "high-flow nc"                                 # 90
+      - "hf 20l"                                       # 87
+      - "high flow vaporthrem"                         # 77
+      - "hi flow nc"                                   # 73
+      - "nchhf"                                        # 68
+      - "other/vapotherm"                              # 66
+      - "high flow 30l"                                # 65
+      - "high flow n/c"                                # 65
+      - "hi flow 30l"                                  # 63
+      - "40l hi flow"                                  # 60
+      - "hf 40l"                                       # 59
+      - "hi flo nc"                                    # 56
+      - "nasal cannula/high flow"                      # 56
+      - "hi flow, 20l"                                 # 55
+      - "hf n/c"                                       # 47
+      - "other/hi flow"                                # 47
+      - "opti flow"                                    # 46
+      - "highflow nc"                                  # 45
+      - "other high flow"                              # 45
+      - "nasal cannula, hi flow"                       # 44
+      - "hhf nasal"                                    # 42
+      - "hfc"                                          # 42
+      - "hfo2"                                         # 41
+      - "hflow"                                        # 37
+      - "other-high flow"                              # 35
+      - "hhhf"                                         # 34
+      - "hi-flow nasal canula"                         # 34
+      - "hiflow nc"                                    # 34
+      - "high flow 40%/30l"                            # 33
+      - "high flow 40l"                                # 31
+      - "hhnc"                                         # 31
+      - "other hi flo"                                 # 31
+      - "hfnc 40l"                                     # 31
+      - "hhfc"                                         # 27
+      - "other/high flow"                              # 27
+      - "hifg flow"                                    # 26
+      - "high flow 35l"                                # 26
+      - "hf 35l"                                       # 25
+      - "hiflo/nasal cannula"                          # 24
+      - "hi-flo nc"                                    # 24
+      - "high flow cannula"                            # 24
+      - "high flow 40 l/min"                           # 23
+      - "hihg flow"                                    # 22
+      - "other/highflow"                               # 22
+      - "hf nc"                                        # 22
+      - "hi flow 15l"                                  # 21
+      - "higflow"                                      # 21
+    "Face Mask":    # 60 texts, 48,576 rows
+      - "non-rebreather"                               # 10,687
+      - "cool aerosol mask"                            # 9,436
+      - "oxymizer"                                     # 5,915
+      - "oximizer"                                     # 3,754
+      - "non-rebreather mask"                          # 3,206
+      - "oxymask"                                      # 2,968
+      - "face mask"                                    # 2,622
+      - "face tent"                                    # 1,901
+      - "simple mask"                                  # 1,449
+      - "aerosol mask"                                 # 1,144
+      - "high flow mask"                               # 844
+      - "cam"                                          # 521
+      - "oximask"                                      # 408
+      - "oxy mask"                                     # 382
+      - "mask"                                         # 290
+      - "nrb"                                          # 283
+      - "oxymiser"                                     # 280
+      - "oximyzer"                                     # 268
+      - "facemask"                                     # 139
+      - "other-oximizer"                               # 121
+      - "nrm"                                          # 119
+      - "other/oxymizer"                               # 117
+      - "other/oximizer"                               # 103
+      - "partial non-rebreather"                       # 99
+      - "oximiser"                                     # 88
+      - "fm"                                           # 86
+      - "nrbm"                                         # 83
+      - "oxy-mask"                                     # 75
+      - "oximeizer"                                    # 73
+      - "blender mask"                                 # 70
+      - "oxyimizer"                                    # 67
+      - "other/oximyzer"                               # 57
+      - "oximizier"                                    # 53
+      - "simple face mask"                             # 50
+      - "oxymizier"                                    # 50
+      - "nasal cannula/oxymizer"                       # 49
+      - "oximizer pendant"                             # 49
+      - "oxymiser 5liters/46%"                         # 46
+      - "nasal cannula, oxymizer"                      # 44
+      - "oxymeiser"                                    # 44
+      - "oximizer nc"                                  # 41
+      - "partial rebreather"                           # 38
+      - "oxyimiser"                                    # 32
+      - "nc w/ oxymizer"                               # 31
+      - "oxi mask"                                     # 29
+      - "aerosal mask"                                 # 29
+      - "sfm 10l nc"                                   # 28
+      - "partial nrb"                                  # 28
+      - "sfm"                                          # 28
+      - "sm"                                           # 26
+      - "other/mask"                                   # 25
+      - "nasal cannula oximizer"                       # 25
+      - "nc w/oximiser"                                # 24
+      - "nrm & 5l"                                     # 24
+      - "nc & face tent"                               # 23
+      - "oxymzier"                                     # 23
+      - "other, oxymixer"                              # 22
+      - "sfm 10l"                                      # 20
+      - "oxymiser 6 liters/52%"                        # 20
+      - "nasal cannula-oxymiser"                       # 20
+    "Trach Collar":    # 21 texts, 49,509 rows
+      - "trach collar"                                 # 35,370
+      - "trach mask/collar"                            # 9,605
+      - "tc"                                           # 1,327
+      - "t-piece"                                      # 896
+      - "tm"                                           # 408
+      - "tp"                                           # 328
+      - "trach tent"                                   # 307
+      - "trach mask"                                   # 299
+      - "trache collar"                                # 214
+      - "t piece"                                      # 180
+      - "tpiece"                                       # 132
+      - "cool aerosol trach mask"                      # 101
+      - "trach collar/hiflow"                          # 69
+      - "t- piece"                                     # 60
+      - "t-mist"                                       # 48
+      - "trach colar"                                  # 42
+      - "hi flow/tm"                                   # 27
+      - "trach collar/cool aeros"                      # 27
+      - "high flow aerosol via tm"                     # 25
+      - "trach chollar"                                # 23
+      - "tmist"                                        # 21
+    "Nasal Cannula":    # 18 texts, 588,963 rows
+      - "nasal cannula"                                # 557,039
+      - "nc"                                           # 28,301
+      - "nch"                                          # 1,406
+      - "nasal canula"                                 # 915
+      - "n/c"                                          # 339
+      - "nasal cannula (l/min)"                        # 190
+      - "2lnc"                                         # 154
+      - "2l nc"                                        # 150
+      - "2l nc 02"                                     # 85
+      - "nasal cannula/ optimizer"                     # 71
+      - "nasal canuula"                                # 65
+      - "nasal cannula capnography"                    # 55
+      - "nasal cann"                                   # 47
+      - "nasal"                                        # 42
+      - "nas"                                          # 39
+      - "2 lpm nc"                                     # 25
+      - "nasal cannula (nc)"                           # 20
+      - "nasal cannula with capnography"               # 20
+    "Room Air":    # 17 texts, 331,530 rows
+      - "none (room air)"                              # 149,557
+      - "ra"                                           # 124,916
+      - "room air"                                     # 51,617
+      - "r/a"                                          # 3,632
+      - "roomair"                                      # 571
+      - "rm air"                                       # 354
+      - "r/air"                                        # 270
+      - ".ra"                                          # 145
+      - "none"                                         # 102
+      - "humidified air"                               # 90
+      - "r.a."                                         # 69
+      - "other/ room air"                              # 57
+      - "room"                                         # 44
+      - "rooam air"                                    # 31
+      - "rom air"                                      # 28
+      - "r.a"                                          # 24
+      - "other (room air)"                             # 23
+    "Other":    # 30 texts, 33,464 rows
+      - "venturi mask"                                 # 21,677
+      - "other"                                        # 6,553
+      - "other (comment)"                              # 1,858
+      - "vm"                                           # 1,025
+      - "misty ox"                                     # 945
+      - "ambubag"                                      # 282
+      - "venti mask"                                   # 188
+      - "venturi mask/nc"                              # 107
+      - "venti"                                        # 83
+      - "ambu bag"                                     # 69
+      - "misti ox"                                     # 59
+      - "aero"                                         # 55
+      - "venturi mask, nc"                             # 53
+      - "vm +5l nc"                                    # 53
+      - "venturi mask+nc"                              # 49
+      - "nasal cannula/vm"                             # 44
+      - "venturi"                                      # 41
+      - "venturi mask+5l nc"                           # 39
+      - "ambu"                                         # 39
+      - "vm 50%"                                       # 36
+      - "misty-ox"                                     # 31
+      - "bvm"                                          # 29
+      - "blow-by"                                      # 26
+      - "cool aerosol"                                 # 24
+      - "40%vm"                                        # 23
+      - "vm 40%"                                       # 23
+      - "oxyhood"                                      # 23
+      - "5l nc + 50% vm"                               # 20
+      - "resuscitation bag"                            # 8
+      - "blowby"                                       # 2
+  not_devices:      # 27 texts, 2,353 rows: numbers and flows, which name no device (RS-4)
+    - "2l"                                             # 480
+    - "100"                                            # 246
+    - "3l"                                             # 200
+    - "98"                                             # 193
+    - "7"                                              # 155
+    - "94"                                             # 118
+    - "97"                                             # 112
+    - "4l"                                             # 102
+    - "3"                                              # 99
+    - "95"                                             # 77
+    - "21%"                                            # 71
+    - "96"                                             # 64
+    - "99"                                             # 59
+    - "40"                                             # 55
+    - "21"                                             # 53
+    - "2 l"                                            # 43
+    - "5l"                                             # 43
+    - "2"                                              # 39
+    - "4 l"                                            # 36
+    - "40%"                                            # 34
+    - "92"                                             # 25
+    - "50"                                             # 22
+    - "10"                                             # 12
+    - "9"                                              # 10
+    - "11"                                             # 3
+    - "8"                                              # 1
+    - "12"                                             # 1
+  # Reviewed but unclassified (21 texts, 1,577 rows; device_name kept, device_category null, RS-4):
+  #   ventilator/cpap (469)
+  #   blender (195)
+  #   mv (162)
+  #   nchf (102)
+  #   vent/cpap (100)
+  #   ventilator cpap (93)
+  #   trach (83)
+  #   v-cpap (52)
+  #   veni (30)
+  #   hnc (29)
+  #   ventilator/c-pap (28)
+  #   ps 5/5/40% (28)
+  #   cont nebs (26)
+  #   other/optimizer (25)
+  #   vapor (24)
+  #   ventilator/ cpap (24)
+  #   heliox (23)
+  #   ventilator,cpap (21)
+  #   ventilator/c-pap mode (21)
+  #   nim (21)
+  #   tra (21)
+
+modes:                      # mode_name (as charted) and mode_category (RS-9)
+  labels:                   # respiratoryCharting labels, precedence order; one hospital each
+    - Mechanical Ventilator Mode   # 4,708 rows
+    - Ventilator Support Mode      # 2,838
+  categories:               # normalised text -> mode_category; unlisted texts keep mode_name only
+    Assist Control-Volume Control: [ac/cmv, cmv]          # 3,902; 2,183
+    SIMV: [simv, simv+]                                   # 727; 4
+    Pressure Control: [pcv w/assist, pressure control]    # 5; 9
+    Pressure-Regulated Volume Control: [apv]              # 187 (Hamilton adaptive pressure ventilation)
+    Pressure Support/CPAP: [cpap, ps, spontaneous]        # 239; 19; 190
+    Blow by: [t-piece, trach mask]                        # 32; 45 (clifpy: T-piece -> blow by)
+    Other: [aprv]                                         # 2
+  not_modes: [documentation undone]                       # 2: a retracted entry
+
+vent_brand:                 # vent_brand_name, as charted (RS-11)
+  labels: [Ventilator Type] # respiratoryCharting: G5 1,146; Galileo 1 559; LTV1200 8
+  not_brands: [documentation undone]
+
+tracheostomy:               # 1 = tracheostomy present, 0 = absent; 1 wins at a minute (RS-10)
+  respiratoryCare:          # airwaytype at respcarestatusoffset
+    present: [Tracheostomy, Cricothyrotomy]                                    # 8,468; 9
+    absent: [Oral ETT, Nasal ETT, Double-Lumen Tube, No Artificial Airway]     # 61,942; 224; 16; 24,085
+    # Not read: Other 205; empty 770,432.
+  respiratoryCharting:      # label -> normalised values
+    Tracheostomy Type:
+      present: [cuffed, long, double lumen, single lumen, uncuffed]            # 1,284
+      absent: []
+    Trachestomy Tube Size:
+      present: ["8", "6", "4", "10", "7"]                                      # 2,214
+      absent: []
+    Endotracheal Tube Placement:  # where the tube is secured
+      present: [tracheostomy, stoma]                                           # 1,834; 24
+      absent: [oral endotracheal, teeth, gum, lip, left naris, right naris]    # 18,552
+  device_texts:             # normalised device texts that name the airway (CLIF guide, step 5)
+    present: [trach collar, trach mask/collar, tc, tm, trach tent, trach mask, trache collar,
+              cool aerosol trach mask, trach collar/hiflow, trach colar, hi flow/tm, trach collar/cool aeros,
+              high flow aerosol via tm, trach chollar, trach to vent, ventilator/trach, trach/vent, trach/cpap,
+              trach to ventilator, trach vent, trach/ventilator, trach]
+    absent: [ett, ett oral]
+
+imv_inference:              # device_category IMV at a minute with no classified device (RS-8)
+  tidal_volume_set_min: 100            # tidal_volume_set >= 100 mL, or
+  pressure_control_set_above: 0        # pressure_control_set > 0, or a mode in:
+  mode_categories: [Assist Control-Volume Control, Pressure Control, Pressure-Regulated Volume Control, SIMV,
+                    Volume Support]
+
+device_modes:               # mode_category where a device is charted with no mode (CLIF guide, step 8; RS-9)
+  NIPPV: Pressure Support/CPAP
+  CPAP: Pressure Support/CPAP

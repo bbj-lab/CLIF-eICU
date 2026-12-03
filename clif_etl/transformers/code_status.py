@@ -8,7 +8,7 @@ row. See mappings/code_status.yaml and DECISIONS.md CS-1 ... CS-15.
 import polars as pl
 
 from clif_etl.timeline import offset_to_dttm
-from clif_etl.transformers.base import BaseTransformer
+from clif_etl.transformers.base import BaseTransformer, blank_to_null
 
 STAY, OFFSET, VALUE, ACTIVE = "patientunitstayid", "cplitemoffset", "cplitemvalue", "activeupondischarge"
 KEYS = {"cplgroup", "item_roles", "category_rules", "name_separator"}
@@ -43,7 +43,7 @@ class CodeStatusTransformer(BaseTransformer):
         roles = sorted(set(m["item_roles"]["map"].values()))
         items = (
             self.scan("carePlanGeneral")
-            .filter((pl.col("cplgroup") == m["cplgroup"]) & pl.col(VALUE).is_not_null())  # CS-2: a null selects nothing
+            .filter((pl.col("cplgroup") == m["cplgroup"]) & blank_to_null(VALUE).is_not_null())  # CS-2: selects nothing
             .select(STAY, OFFSET, VALUE, ACTIVE)
             # CS-2/CS-12: two saves in one minute -> keep the later save, whose items are active upon discharge.
             .filter(pl.col(ACTIVE) | ~pl.col(ACTIVE).any().over(STAY, OFFSET))
