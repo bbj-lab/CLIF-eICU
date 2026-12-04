@@ -9,6 +9,81 @@ existing one, whenever a choice is made or changed.
 during implementation, documented here, and open to review. Figures are from the
 full eICU v2.0 data unless stated otherwise.
 
+## Key Decisions
+
+These are the decisions that most affect how the output can be analysed, most
+important first. Each gives the decision and its main consequence. Under _Open_,
+it gives a problem found in a review on 2026-12-04, for the project owner to
+decide. The entries cited remain the record; update this summary when they
+change. Figures are from the output and prepared copies of the full data as of
+that review.
+
+**Synthetic calendar: T-3 (Approved), P-4 (Adopted).** Every hospitalization
+starts on 1 January of its discharge year. _Consequence:_ elapsed times within a
+stay are exact (T-2), but calendar dates are synthetic and the time between a
+patient's stays is unknown. 15,343 patients have more than one stay in a year,
+and the stays of 15,090 of them overlap. _Open:_ `death_dttm` belongs to the
+patient, so it can fall inside or before their other stays. 1,708
+hospitalizations that did not end in death end after the patient's death: 1,644
+were under way at the death, and 64 start after it (59 in the same year, an
+effect of T-3, and 5 in a later discharge year, a source anomaly). A rule such as
+"died between admission and discharge" counts the 1,644 as deaths. For the 14
+patients with two fatal stays, P-4's "later time" is later only on the synthetic
+calendar. Only `discharge_category` `Expired` reliably marks the stay that ended
+in death.
+
+**Admission type: H-3 (Approved).** Emergency department, direct and
+outside-hospital admissions map to `ed`, `direct` and `osh`. Operating-room,
+in-hospital and missing sources map to `other`. APACHE `electivesurgery = 1` on
+the first unit stay then makes the admission `elective`, whatever its source
+(`elective_surgery_overrides` in `mappings/hospitalization.yaml`). _Consequence:_
+`other` holds 35.4% of hospitalizations. Most of them (36,354, or 21.9% of all
+hospitalizations) have no admit source. CLIF 2.1 has no unknown value, and only a
+null `admission_type_name` tells these apart. _Open:_ the override replaces
+sources that already say how the admission began: 1,728 admissions recorded as
+Emergency Department (1,085), Direct Admit (552), Other Hospital (82) or Chest
+Pain Center (9) are `elective`. APACHE's flag concerns the surgery before the ICU
+admission, not how the patient came to the hospital, and H-3 defines the category
+by how the hospital admission began. Applying the override only to stays
+otherwise mapped to `other` would follow that reasoning.
+
+**Zero-length unit stays dropped: A-3 (Approved).** The 1,211 unit stays that end
+in the minute they start are dropped, as the ETL guide asks. _Consequence:_ 71
+hospitalizations have no ADT row, so ICU cohorts drawn from ADT leave them out,
+while their rows in other tables remain. _Open:_ the reason given, that such a
+stay adds no ICU time, does not hold for many of them. 385 of the 1,211 have
+bedside-monitor vitals (`vitalPeriodic`) more than an hour after unit admission,
+the last a median 14.8 hours in (p90 46 hours). Of the 71 stays that were their
+hospitalization's only one, 47 have nurse charting and 9 have monitor vitals more
+than an hour after unit admission. _Inference:_ those stays lasted hours, and
+eICU's discharge offset for them is wrong.
+
+**Step-down time counted as ICU time: A-4, A-5 (Approved).** The 25,239
+"stepdown/other" unit stays (5.3% of ICU time) stay `location_category` `icu`,
+and A-5 merges 17,845 of them into the stay before. _Consequence:_ ICU length of
+stay and ICU-free days include step-down time, and are longer than ICU stays
+measured per eICU unit stay. No ADT row shows a step-down. _Open:_ A-4 rejects
+`stepdown` because `location_type` would be null. clifpy 2.1 does require
+`location_type` and lists only ICU types, but G-3 reports a missing required
+value as a warning, so `stepdown` rows would cost a warning, not a failed run.
+
+**Race and ethnicity: P-2 (Adopted), P-3 (Approved).** eICU records both in one
+field. Ethnicity is `Hispanic` (3.8% of patients) or `Unknown` (96.2%), never
+`Non-Hispanic`, and Hispanic patients have race `Unknown`, which covers 9.7% of
+patients in all. _Consequence:_ ethnicity is close to unusable for adjustment,
+and eICU stands apart in race and ethnicity comparisons pooled across CLIF sites.
+
+Also of note:
+
+- **Target version: G-1 (Adopted).** CLIF 2.1, although the CLIF repository's
+  main branch has moved to 3.0. Use with 3.0 tools will need a migration.
+- **Validation: G-3, G-7 (Adopted).** The checks are this project's own
+  (`clif_etl/validate.py`), run against clifpy's schema files. clifpy itself is
+  not run, so a clean report does not mean that clifpy's full validation passes.
+- **Patients under 18 kept: H-6 (Approved).** 476 hospitalizations (437 patients)
+  under 18, including 18 at age 0, are kept against the ETL guide. Code that
+  assumes adults must filter on `age_at_admission`.
+
 ## G: General
 
 **G-1 Target vocabulary (Adopted, 2026-12-01).** CLIF 2.1 as defined by clifpy's

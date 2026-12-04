@@ -1,19 +1,31 @@
 [project]
-name = "clif-eicu"
-version = "0.1.0"
-description = "ELT pipeline to convert the eICU Collaborative Research Database v2.0 to CLIF 2.1"
-readme = "README.md"
-requires-python = ">=3.12"
-dependencies = [
-    "polars>=2.2",
-    "pyyaml>=6.0",
-]
+    dependencies    = [
+        "polars>=2.2",
+        "pyyaml>=6.0",
+    ]
+    description     = "ELT pipeline to convert the eICU Collaborative Research Database v2.0 to CLIF 2.1"
+    name            = "clif-eicu"
+    readme          = "README.md"
+    requires-python = ">=3.12"
+    version         = "0.1.0"
 
 [dependency-groups]
-dev = [
-    "pytest>=8",
-]
+    dev = [
+        "pytest>=8",
+    ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["."]
+    pythonpath = [ "." ]
+    testpaths  = [ "tests" ]
+
+[tool.tombi.format.rules]
+    array-bracket-space-width       = 1
+    indent-sub-tables               = true
+    indent-table-key-value-pairs    = true
+    indent-width                    = 4
+    key-value-equals-sign-alignment = true
+    line-ending                     = "lf"
+    line-width                      = 80
+
+[tool.tombi.schema]
+    enabled = false
