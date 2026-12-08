@@ -31,15 +31,16 @@ assessments:
     name: Value
     category: gcs_total
     values: { number: true }
-  - table: physicalExam # 76,571 rows
-    label: notes/Progress Notes/Physical Exam/Physical Exam/Neurologic/GCS
-    category: gcs_total
-    values: { number: true }
+  # The Score item is listed before the exam's total, so that "unable" wins at its own exam (PA-7, PA-9)
   - table: physicalExam # 289,722 rows; "scored" (269,464) is not a result
     label: notes/Progress Notes/Physical Exam/Physical Exam/Neurologic/GCS/Score
     category: gcs_total
     values:
       categorical: { unable to score due to meds: Unable to score due to medication } # 13,326
+  - table: physicalExam # 76,571 rows
+    label: notes/Progress Notes/Physical Exam/Physical Exam/Neurologic/GCS
+    category: gcs_total
+    values: { number: true }
 
   - table: nurseCharting # 2,753,109 rows
     label: Glasgow coma score

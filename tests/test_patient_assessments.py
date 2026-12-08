@@ -165,6 +165,7 @@ EXAM = [
     pe(309, 200, 180, "", "8"),
     # 10:20
     pe(310, 200, 240, "/Score", "unable to score due to meds"),
+    pe(311, 200, 240, "", "9"),  # the exam's total does not replace "unable" (PA-7)
 ]
 COLUMNS = [
     "hospitalization_id",

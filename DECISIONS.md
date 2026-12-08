@@ -1657,10 +1657,10 @@ nurseAssessment.
 Item texts are not copied into `categorical_value`, because the score determines
 them.
 
-**PA-7 Physical-exam GCS (Adopted; for the project owner to confirm).** The GCS
-of the structured physical exam is read: eyes, motor, verbal and total, about
-241,000 rows each and 76,571 totals. It is timed at `physicalexamoffset`, when
-the item was entered; eICU records no exam time.
+**PA-7 Physical-exam GCS (Adopted; for the project owner to confirm; item order
+corrected 2026-12-08).** The GCS of the structured physical exam is read: eyes,
+motor, verbal and total, about 241,000 rows each and 76,571 totals. It is timed
+at `physicalexamoffset`, when the item was entered; eICU records no exam time.
 
 - Exams marked "estimated due to meds" (6,930) are not read, because an estimated
   GCS is not an observation.
@@ -1672,6 +1672,14 @@ the item was entered; eICU records no exam time.
 - _Caveat:_ in 5,282 of the 75,053 exams with both a total and components, the
   total is not their sum; both are kept as charted.
 - _Rejected:_ nurse charting only.
+
+_Correction (2026-12-08):_ the exam's total was listed before its Score item, so
+at 987 minutes (758 hospitalizations) where an exam had both "unable" and a
+number, the number won (PA-9). The Score item is now listed first. Of the 13,309
+minutes with an "unable" exam, 13,251 now read "Unable to score due to
+medication": 13,151 from the exam and 100 from nurse charting. At the other 58 a
+nurse-charted number wins, because nurse charting is listed first. The replaced
+numbers ranged from 3 to 15, and 986 of the 987 exams had no component scores.
 
 **PA-8 Observation times (Adopted).** `recorded_dttm` is the flowsheet column
 time (`nursingchartoffset`, `nurseassessoffset`, `respchartoffset`), as in V-7,
