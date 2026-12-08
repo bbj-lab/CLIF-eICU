@@ -270,7 +270,8 @@ Outputs contain patient-level data covered by the PhysioNet data use agreement.
   ventilated patients, so a minute with a set tidal volume, a pressure-control
   setting or an invasive mode and no device is IMV with `device_name` null: 68%
   of IMV rows (RS-8). The nurse field "O2 L/%" is read as a flow up to 15 and an
-  FiO2 from 21 (RS-7). Tidal volumes charted in litres are converted to mL
+  FiO2 from 21 (RS-7); a value marked "%" is always an FiO2, and FiO2 fractions
+  start at 0.21 (RS-6). Tidal volumes charted in litres are converted to mL
   (RS-6). `tracheostomy` is set only where an airway is documented (RS-10). At
   hospitals 243, 244 and 245, "TV/kg IBW" holds the set tidal volume and "Exhaled
   MV" an exhaled tidal volume, so the first is read as `tidal_volume_set` and the

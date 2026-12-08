@@ -1306,11 +1306,24 @@ therapists chart the device next to the settings. Only 179 rows pair a charted
 non-IMV device with IMV settings (`tidal_volume_set` ≥ 100 or
 `pressure_control_set` > 0); they keep the charted device.
 
-**RS-6 Units (Adopted).**
+**RS-6 Units (Adopted; amended 2026-12-08).**
 
-- _FiO2, every source:_ values from 0 to 1 are fractions. Values from 21 to 100
-  are percentages and are divided by 100. Other values are dropped, as neither:
-  between 1 and 21 (0.53% of respiratoryCharting FiO2) or above 100.
+- _FiO2, every source:_ values from 0.21 to 1 are fractions. Values from 21 to
+  100 are percentages and are divided by 100. Other values are dropped, as
+  neither: below 0.21, between 1 and 21 (0.53% of respiratoryCharting FiO2) or
+  above 100. Until 2026-12-08 fractions started at 0, which gave 1,603 rows an
+  FiO2 below 0.21, 1,576 of them 0. 1,190 minutes had nothing else and are no
+  longer rows.
+- _Charted text, every source:_ a trailing "%" and enclosing brackets are removed
+  before the number is read, so "40%", "(4)" and "<4>" are numbers. "<0.25" and
+  ">15.00" are censored values and are still not read. A value marked "%" is an
+  FiO2 percentage. In an FiO2 or O2 flow source it becomes `fio2_set`, ranked
+  after the FiO2 sources; elsewhere (10 rows, e.g. PEEP "100%") it is not read.
+  _Why:_ the "%" says what the number is, and FiO2 is the only percentage among
+  these settings. Until 2026-12-08 such texts were not read: about 14,800 FiO2
+  texts, 814 of them in O2 flow sources (mostly "LPM O2"), and 191 NIV Setting
+  Set_RR values such as "(4)". Reading them gives 13,855 rows an FiO2 they lacked
+  (4,894 hospitalizations) and 177 a set rate, and adds 7,363 minutes.
 - _Tidal volumes, set and observed, every label:_ values in (0, 3] are litres and
   are multiplied by 1000. The rest are mL. Litre values have a median of 0.45–0.5
   in every label: Set Vt (Drager) is 99.8% at or below 1, and Tidal Volume (set)
@@ -1328,16 +1341,20 @@ non-IMV device with IMV settings (`tidal_volume_set` ≥ 100 or
   are no longer read (RS-13); 848 values above 40 remain.
 
 **RS-7 O2 L/% holds a flow or a percentage (Adopted; for the project owner to
-confirm).** nurseCharting "O2 L/%" records either an O2 flow or an FiO2
-percentage in one field.
+confirm; High Flow NC rule amended 2026-12-08).** nurseCharting "O2 L/%" records
+either an O2 flow or an FiO2 percentage in one field.
 
 - 0–15 → `lpm_set`: 1,436,168 rows.
 - 21–100 → `fio2_set` ÷ 100: 543,936 rows.
 - Dropped: 15–21 (4,661), above 100 (122) and negative (3).
-- Not read at a minute whose device is High Flow NC, where a flow of 20–60 is as
-  likely as an FiO2.
+- At a minute whose device is High Flow NC, values of 21–100 are not read (5,718
+  rows), because a flow of 21–60 is as likely there as an FiO2. Flows of 0–15 are
+  read there (34,419 rows). Until 2026-12-08 no value was read at such a minute,
+  which left `lpm_set` null in 97.2% of High Flow NC rows; it is now 38.9%.
+- A value marked "%" is a percentage at any device (RS-6).
 - The split ranks after every other `lpm_set` and `fio2_set` source.
-- Lab FiO2 reported in "%/L" or "% or L" (7,228 rows) is split the same way.
+- Lab FiO2 reported in "%/L" or "% or L" (7,228 rows, 259 marked "%") is split
+  the same way.
 
 _Why:_ where the device is known, 99.8% of IMV values and 92.8% of NIPPV values
 are at least 21, and 95.3% of nasal cannula values are at most 15. Only 17.5% of

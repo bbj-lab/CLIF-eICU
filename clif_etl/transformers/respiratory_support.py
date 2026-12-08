@@ -36,6 +36,9 @@ TABLES = {
 }
 UNIT = "labmeasurenameinterface"
 CONVERSIONS = {"fraction_or_percent", "litres_or_ml"}
+FRACTION, PERCENT = (0.21, 1), (21, 100)  # RS-6: FiO2 as a fraction or a percentage
+# RS-6: the columns where a value marked "%" is read, always as fio2_set
+O2_COLUMNS = ("fio2_set", "lpm_set")
 HOSPITAL_KEYS = {
     "hospitals",
     "not_hospitals",
@@ -82,9 +85,29 @@ def _in(expr: pl.Expr, values: list) -> pl.Expr:
 
 
 def _number(col: str) -> pl.Expr:
-    """Charted text -> float; anything that is not a plain finite number becomes null."""
-    x = pl.col(col).str.strip_chars().cast(pl.Float64, strict=False)
+    """Charted text -> float; anything that is not a plain finite number becomes null. A trailing "%" and
+    enclosing brackets are removed first, so "40%", "(4)" and "<4>" are numbers (RS-6); a lone "<" or ">",
+    as in "<0.25", marks a censored value, which stays null."""
+    text = (
+        pl.col(col)
+        .str.strip_chars()
+        .str.strip_suffix("%")
+        .str.replace(r"^\((.*)\)$", "$1")
+        .str.replace(r"^<(.*)>$", "$1")
+        .str.strip_chars()
+    )
+    x = text.cast(pl.Float64, strict=False)
     return pl.when(x.is_finite()).then(x)
+
+
+def _marked_percent(col: str) -> pl.Expr:
+    """RS-6: charted text ending in "%" is a percentage, which in this table can only be an FiO2."""
+    return pl.col(col).str.strip_chars().str.ends_with("%").fill_null(False)
+
+
+def _fio2_percent(x: pl.Expr) -> pl.Expr:
+    """RS-6: an FiO2 percentage (21-100) as a fraction; other values give null."""
+    return pl.when(x.is_between(*PERCENT)).then(x / 100)
 
 
 def _permissible(schema: dict, column: str) -> set:
@@ -205,7 +228,7 @@ class RespiratorySupportTransformer(BaseTransformer):
         o2 = m["o2_flow_or_percent"]
         self.require_keys(
             o2,
-            {"flow_max", "percent_min", "ignore_with_device", "sources"},
+            {"flow_max", "percent_min", "flow_only_with_device", "sources"},
             "o2_flow_or_percent",
         )
         if not (
@@ -215,12 +238,12 @@ class RespiratorySupportTransformer(BaseTransformer):
         ):
             self._fail("o2_flow_or_percent", "needs numbers 0 < flow_max < percent_min")
         if (
-            not isinstance(o2["ignore_with_device"], list)
-            or set(o2["ignore_with_device"]) - devices
+            not isinstance(o2["flow_only_with_device"], list)
+            or set(o2["flow_only_with_device"]) - devices
         ):
             self._fail(
                 "o2_flow_or_percent",
-                "ignore_with_device must list CLIF 2.1 device categories",
+                "flow_only_with_device must list CLIF 2.1 device categories",
             )
         for s in o2["sources"]:
             if "convert" in s:
@@ -391,14 +414,16 @@ class RespiratorySupportTransformer(BaseTransformer):
             for rank, s in enumerate(sources)
         ]
         x = _number("_value")
+        # RS-6: a value marked "%" is an FiO2 percentage. In an FiO2 or O2 flow source it is read as
+        # fio2_set, ranked after the FiO2 sources; in any other column it is not read.
+        marked = _marked_percent("_value")
+        moved = marked & (pl.col("_col") == "lpm_set")
+        n_fio2 = len(self.mapping["numeric"].get("fio2_set", []))
         converted = (
-            pl.when(pl.col("_convert") == "fraction_or_percent")  # RS-6
-            .then(
-                pl.when(x.is_between(0, 1))
-                .then(x)
-                .when(x.is_between(21, 100))
-                .then(x / 100)
-            )
+            pl.when(marked)
+            .then(pl.when(pl.col("_col").is_in(O2_COLUMNS)).then(_fio2_percent(x)))
+            .when(pl.col("_convert") == "fraction_or_percent")  # RS-6
+            .then(pl.when(x.is_between(*FRACTION)).then(x).otherwise(_fio2_percent(x)))
             .when(pl.col("_convert") == "litres_or_ml")
             .then(pl.when((x > 0) & (x <= 3)).then(x * 1000).otherwise(x))
             .otherwise(x)
@@ -421,9 +446,17 @@ class RespiratorySupportTransformer(BaseTransformer):
                 STAY, pl.col("hospitalid").alias("_hospital")
             )
             lf = lf.join(hospitals, on=STAY, how="left").filter(keep).drop("_hospital")
-        return lf.with_columns(converted.alias("_num")).filter(
-            pl.col("_num").is_not_null()
-        )
+        return lf.with_columns(
+            converted.alias("_num"),
+            pl.when(moved)
+            .then(pl.lit("fio2_set"))
+            .otherwise(pl.col("_col"))
+            .alias("_col"),
+            pl.when(moved)
+            .then(n_fio2 + pl.col("_rank"))
+            .otherwise(pl.col("_rank"))
+            .alias("_rank"),
+        ).filter(pl.col("_num").is_not_null())
 
     def _o2_flow_or_percent(self) -> pl.LazyFrame:
         """RS-7: values that are an O2 flow or an FiO2 percentage, ranked after every other source."""
@@ -433,7 +466,10 @@ class RespiratorySupportTransformer(BaseTransformer):
         ]
         return (
             self._sources(items, {"_rank": pl.Int64})
-            .with_columns(_number("_value").alias("_num"))
+            .with_columns(
+                _number("_value").alias("_num"),
+                _marked_percent("_value").alias("_pct"),
+            )
             .filter(pl.col("_num").is_not_null())
         )
 
@@ -561,8 +597,11 @@ class RespiratorySupportTransformer(BaseTransformer):
         m = self.mapping
         stays = self.stays()
 
-        def on_hospital_timeline(lf: pl.LazyFrame, **fixed) -> pl.LazyFrame:
-            """Key events by hospitalization and minute (RS-2); entry times move to the hospital timeline too."""
+        def on_hospital_timeline(
+            lf: pl.LazyFrame, *extra: str, **fixed
+        ) -> pl.LazyFrame:
+            """Key events by hospitalization and minute (RS-2); entry times move to the hospital timeline too.
+            `extra` columns are kept as they are."""
             lf = lf.with_columns(**{k: pl.lit(v) for k, v in fixed.items()})
             missing = {
                 c: pl.lit(None, dtype=t)
@@ -576,7 +615,7 @@ class RespiratorySupportTransformer(BaseTransformer):
                     offset_to_dttm(OFFSET).alias("recorded_dttm"),
                     (pl.col(ENTERED) - pl.col("hospitaladmitoffset")).alias(ENTERED),
                 )
-                .select(*KEY, *(pl.col(c).cast(t) for c, t in EVENT.items()))
+                .select(*KEY, *(pl.col(c).cast(t) for c, t in EVENT.items()), *extra)
             )
 
         devices = self._devices()
@@ -588,24 +627,31 @@ class RespiratorySupportTransformer(BaseTransformer):
             KEY,
         )
 
-        # RS-7: an O2 flow (0..flow_max) or an FiO2 percentage (percent_min..100), unless the device is excluded.
+        # RS-7: an O2 flow (0..flow_max) or an FiO2 percentage (percent_min..100). A value marked "%" is a
+        # percentage (RS-6). At a minute whose device is in flow_only_with_device, an unmarked value is read
+        # only as a flow.
         o2 = m["o2_flow_or_percent"]
-        x = pl.col("_num")
-        is_flow, is_percent = (
-            x.is_between(0, o2["flow_max"]),
-            x.is_between(o2["percent_min"], 100),
-        )
-        rank_after = {c: len(m["numeric"].get(c, [])) for c in ("lpm_set", "fio2_set")}
+        x, marked = pl.col("_num"), pl.col("_pct")
+        flow_only = _in(pl.col("_device"), o2["flow_only_with_device"]).fill_null(False)
+        is_flow = ~marked & x.is_between(0, o2["flow_max"])
+        is_percent = x.is_between(o2["percent_min"], 100) & (marked | ~flow_only)
+        # Ranked after every numeric source of the column; for fio2_set also after O2 flow sources whose
+        # value is marked "%", which _numeric() moves to fio2_set.
+        n_lpm = len(m["numeric"].get("lpm_set", []))
+        rank_after = {
+            "lpm_set": n_lpm,
+            "fio2_set": len(m["numeric"].get("fio2_set", [])) + n_lpm,
+        }
         split = (
             on_hospital_timeline(
                 self._o2_flow_or_percent().select(
-                    STAY, OFFSET, ENTERED, ROW, "_num", "_rank"
-                )
+                    STAY, OFFSET, ENTERED, ROW, "_num", "_rank", "_pct"
+                ),
+                "_pct",
             )
             .join(
                 device.select(*KEY, pl.col("_cat").alias("_device")), on=KEY, how="left"
             )
-            .filter(~_in(pl.col("_device"), o2["ignore_with_device"]).fill_null(False))
             .with_columns(
                 pl.when(is_flow)
                 .then(pl.lit("lpm_set"))

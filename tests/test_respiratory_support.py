@@ -109,6 +109,14 @@ RESP = [
     rc(28, 200, 150, "Ventilator Support Mode", "Documentation undone"),
     rc(29, 200, 300, "Tracheostomy Type", "Cuffed"),
     rc(30, 999, 60, "FiO2", "40"),  # unit stay not in patient
+    # RS-6: charted text
+    rc(31, 200, 600, "FiO2", "45%"),  # marked "%": 0.45
+    rc(32, 200, 600, "NIV Setting Set_RR", "(12)"),  # brackets removed
+    rc(33, 200, 600, "PEEP", "100%"),  # a percentage outside the O2 columns: not read
+    rc(34, 200, 660, "LPM O2", "50%"),  # an FiO2 charted as a flow -> fio2_set
+    rc(35, 200, 720, "FiO2", "0"),  # below 0.21: dropped
+    rc(36, 200, 720, "O2 Percentage", "0.15"),  # below 0.21: dropped
+    rc(37, 200, 720, "Vent Rate", "12"),
 ]
 NURSE = [
     nc(101, 100, 60, "O2 Admin Device", "nasal cannula"),
@@ -129,6 +137,8 @@ NURSE = [
     nc(112, 100, 480, "O2 Admin Device", "Trach Collar"),
     nc(113, 100, 540, "O2 Admin Device", "Ventilator/CPAP"),
     nc(114, 100, 600, "Heart Rate", "88"),  # not respiratory
+    nc(115, 200, 780, "O2 Admin Device", "HFNC"),
+    nc(116, 200, 780, "O2 L/%", "10"),  # a flow, read with HFNC (RS-7)
 ]
 LABS = [
     lab(201, 200, 0, "FiO2", "60", "%"),
@@ -138,6 +148,8 @@ LABS = [
     lab(205, 200, 0, "TV", "0.4", "L/min"),  # unit not listed
     lab(206, 200, 60, "FiO2", "4", "%/L"),  # a flow or a percentage: a flow
     lab(207, 200, 60, "sodium", "140", "mmol/L"),
+    lab(208, 200, 660, "LPM O2", ">15.00", "L/min"),  # censored: not read
+    lab(209, 200, 780, "FiO2", "60%", "%/L"),  # marked "%": an FiO2, even with HFNC
 ]
 CARE = [
     care(301, 100, 480, "Oral ETT"),  # 1 (trach collar) wins at 00:00
@@ -353,6 +365,48 @@ EXPECTED = [
     ("20", utc(2015, 1, 2, 9, 20), _, _, _, _, _, 1, _, _, _, _, _, _, _, _, _, _),
     ("20", utc(2015, 1, 2, 10, 20), _, _, _, _, _, 0, _, _, _, _, _, _, _, _, _, _),
     ("20", utc(2015, 1, 2, 11, 20), _, _, _, _, _, 1, _, _, _, _, _, _, _, _, _, _),
+    (
+        "20",
+        utc(2015, 1, 2, 16, 20),
+        _,
+        _,
+        _,
+        _,
+        _,
+        _,
+        0.45,
+        _,
+        _,
+        12.0,
+        _,
+        _,
+        _,
+        _,
+        _,
+        _,
+    ),
+    ("20", utc(2015, 1, 2, 17, 20), _, _, _, _, _, _, 0.5, _, _, _, _, _, _, _, _, _),
+    ("20", utc(2015, 1, 2, 18, 20), _, _, _, _, _, _, _, _, _, 12.0, _, _, _, _, _, _),
+    (
+        "20",
+        utc(2015, 1, 2, 19, 20),
+        "HFNC",
+        "High Flow NC",
+        _,
+        _,
+        _,
+        _,
+        0.6,
+        10.0,
+        _,
+        _,
+        _,
+        _,
+        _,
+        _,
+        _,
+        _,
+    ),
 ]
 SCHEMAS = {
     "respiratoryCharting": {
