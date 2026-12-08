@@ -1,5 +1,6 @@
 """medication_admin_continuous from infusionDrug charted rates (DECISIONS.md MC-1 ... MC-21)."""
 
+import re
 import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -283,6 +284,24 @@ def test_off_texts(project):
         (utc(2015, 1, 2, 6, 30) + timedelta(minutes=10 * i), 0.0, "stop")
         for i in range(4)
     ]
+
+
+# MC-3: what a name says besides dextrose, matched in lower case with spaces removed
+MIXED = re.compile(
+    r"\.45|d545|\.9|0\.2|1/2|1/4|ns|nacl|saline|normal|d5n|d10n"  # saline: "D5 . 45", "D5N"
+    r"|lr|rl|lactat|ringer"  # lactated Ringer's: "D5LR", "D5RL"
+    r"|bicar|barcr|hco3|150meq"  # bicarbonate, e.g. "D5 w/ 150mEq"
+)
+
+
+@pytest.mark.parametrize("category", ["dextrose_5_water", "dextrose_10_water"])
+def test_dextrose_in_water_has_no_mixtures(category):
+    """MC-3: dextrose with saline or LR is dextrose_other; with bicarbonate it is sodium_bicarbonate."""
+    names = yaml.safe_load((REPO / "mappings" / f"{TABLE}.yaml").read_text())[
+        "medications"
+    ][category]["names"]
+    mixed = [n for n in names if MIXED.search(re.sub(r"\s+", "", n.lower()))]
+    assert mixed == []
 
 
 def _move_name(m):

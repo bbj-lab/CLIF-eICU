@@ -651,8 +651,8 @@ contains a clinician's name is excluded and not listed.
 _Rejected:_ matching patterns at run time; the earlier mapping's 99 base strings
 (MC-20).
 
-**MC-3 Base fluids (Approved, 2026-12-02, including hypertonic saline).** A name
-with no CLIF drug is classified by composition:
+**MC-3 Base fluids (Approved, 2026-12-02, including hypertonic saline; names
+corrected 2026-12-08).** A name with no CLIF drug is classified by composition:
 
 - dextrose with saline, LR or Plasma-Lyte → `dextrose_other`;
 - dextrose alone: 5% → `dextrose_5_water`, 10% → `dextrose_10_water`, other
@@ -670,6 +670,17 @@ _Why:_ this follows the mCIDE definitions, e.g. `dextrose_other` is "dextrose in
 solutions other than water". _Inference:_ Normosol-R and Plasma-Lyte A are the
 same balanced crystalloid. _Rejected:_ excluding hypertonic saline, for which
 CLIF 2.1 has no category of its own.
+
+_Correction (2026-12-08):_ 52 names of dextrose with saline, LR or bicarbonate,
+e.g. "D5 1/2", "D5/0.45", "D5N", "D5LR20K" and "D10/0.45", were listed under
+`dextrose_5_water` or `dextrose_10_water`. The 49 with saline or LR are now
+`dextrose_other`, so their `med_group` is others. The 3 with 150 mEq of
+bicarbonate are now `sodium_bicarbonate`, like the other bicarbonate drips; for
+"D5 w/ 150mEq" that is an _Inference_. This moves 1,038 output rows in 57
+hospitalizations: 1,009 to `dextrose_other` and 29 to `sodium_bicarbonate`. In
+one hospitalization the table loses 7 rows net, because stop rows of two names
+now share a key (MC-14). A test checks that no dextrose-in-water name mentions
+saline, LR or bicarbonate.
 
 **MC-4 Only continuous systemic infusions of one drug (Adopted).** Excluded:
 
