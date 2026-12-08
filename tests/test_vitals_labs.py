@@ -38,6 +38,8 @@ def test_vitals(project):
         v.filter((pl.col("vital_category") == "heart_rate")).height == 1
     )  # "--" dropped
     assert rows[("Non-Invasive BP Systolic", at(60))]["meas_site_name"] == "cuff"
+    spo2 = rows[("SpO2", at(90))]  # V-2: the label, since the value name is "Value"
+    assert (spo2["vital_category"], spo2["vital_value"]) == ("spo2", 97.0)
     temp = rows[("Temperature (C)", at(120))]
     assert (temp["vital_value"], temp["meas_site_name"]) == (37.5, "Oral")
     assert (
@@ -65,6 +67,7 @@ def test_vitals(project):
     assert set(v["vital_category"]) == {
         "heart_rate",
         "sbp",
+        "spo2",
         "temp_c",
         "map",
         "height_cm",

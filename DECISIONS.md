@@ -394,10 +394,10 @@ tables are implemented but off by default (`monitor.<table>.enabled` in
 `mappings/vitals.yaml`); when enabled, their rows are labelled
 `vital_name = "<table>: <column>"`.
 
-**V-2 Items (Adopted).**
+**V-2 Items (Adopted; SpO2 added 2026-12-08).**
 
 - Heart Rate and Pulse → `heart_rate`.
-- Respiratory Rate → `respiratory_rate`; O2 Saturation → `spo2`.
+- Respiratory Rate → `respiratory_rate`; O2 Saturation and SpO2 → `spo2`.
 - Non-Invasive and Invasive BP systolic, diastolic and mean → `sbp`, `dbp`,
   `map`.
 - `MAP (mmHg)` and `Arterial Line MAP (mmHg)` → `map`.
@@ -405,6 +405,13 @@ tables are implemented but off by default (`monitor.<table>.enabled` in
 
 `vital_name` is the eICU value name, or the label where the value name is just
 "Value".
+
+_SpO2:_ the nurseCharting item "SpO2 | Value" (category "Other Vital Signs and
+Infusions") was missing until 2026-12-08. It adds 258,549 rows at 23 hospitals
+(median 98), and 2,106 hospitalizations had no `spo2` without it. 978 of its rows
+fall at a minute that also has an O2 Saturation. Both rows are kept, because
+their `vital_name` differs (V-8), and clifpy's composite key check counts them as
+duplicates.
 
 **V-3 Temperature units (Adopted).**
 

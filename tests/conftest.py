@@ -132,6 +132,7 @@ NURSE_CHARTING_ROWS = [
     NC(100, 60, "Heart Rate", "Heart Rate", "88"),
     NC(100, 60, "Heart Rate", "Heart Rate", "--"),  # not a number: dropped
     NC(100, 60, "Non-Invasive BP", "Non-Invasive BP Systolic", "120"),
+    NC(100, 90, "SpO2", "Value", "97"),  # the second SpO2 item (V-2)
     NC(100, 120, "Temperature", "Temperature (C)", "37.5"),
     NC(
         100, 120, "Temperature", "Temperature (F)", "99.5"
