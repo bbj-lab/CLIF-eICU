@@ -693,7 +693,7 @@ saline, LR or bicarbonate.
   doses.
 
 _Why:_ the CLIF dictionary defines the table as medications given at a rate over
-time, and sends boluses to medication*admin_intermittent. \_Rejected:* one row
+time, and sends boluses to `medication_admin_intermittent`. _Rejected:_ one row
 per component (ETL guide 6A), which needs component doses eICU does not record.
 
 **MC-5 No CLIF category (Adopted).** Excluded:
@@ -842,11 +842,11 @@ recorded. `med_order_id`, `med_route_name` and `mar_action_name` are null. _Why:
 are not required, so validation does not report them.
 
 **MC-16 Group from the schema (Adopted).** `med_group` is the CLIF 2.1 schema's
-group for the category, e.g. dextrose*other → others, pitocin → others, oxytocin
-→ endocrine. The YAML states it per category, and the transformer checks it
-against the schema when it loads the YAML. Epoprostenol, which may be IV or
-inhaled, → `pulmonary vasodilators (IV)` (1,640 rows, 36 hospitalizations).
-\_Inference:* eICU's epoprostenol rows are infusions charted in ng/kg/min or
+group for the category, e.g. `dextrose_other` → others, `pitocin` → others,
+`oxytocin` → endocrine. The YAML states it per category, and the transformer
+checks it against the schema when it loads the YAML. Epoprostenol, which may be
+IV or inhaled, → `pulmonary vasodilators (IV)` (1,640 rows, 36 hospitalizations).
+_Inference:_ eICU's epoprostenol rows are infusions charted in ng/kg/min or
 ml/hr, so they are IV, not nebulised.
 
 **MC-17 Empty unit "()" excluded (Approved, 2026-12-02).** Excluded: 218,898 rows
@@ -1230,10 +1230,10 @@ carried forward or interpolated.
   (25,892 hospitalizations; median 110 minutes early, 4,825 more than 24 h early)
   and 3,571 after discharge (1,063 more than 24 h after).
 
-(hospitalization*id, recorded_dttm) is unique by construction. That is clifpy's
-composite key; the vendored schema does not declare it, so a test checks it.
-\_Why:* clifpy's waterfall forward-fills device, mode and settings. Filling here
-would do that twice and hide what was charted. _Rejected:_ forward-filling;
+(`hospitalization_id`, `recorded_dttm`) is unique by construction. That is
+clifpy's composite key; the vendored schema does not declare it, so a test checks
+it. _Why:_ clifpy's waterfall forward-fills device, mode and settings. Filling
+here would do that twice and hide what was charted. _Rejected:_ forward-filling;
 ventilation episodes from respiratoryCare, which has too few ventilation times.
 
 **RS-3 Settings and observations (Adopted; RR (patient) for the project owner to
