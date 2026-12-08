@@ -27,6 +27,13 @@ def load_schema(table: str) -> dict:
         return yaml.safe_load(f)
 
 
+@cache
+def load_rules(name: str) -> dict:
+    """One of clifpy's rule files vendored beside the schemas: validation_rules or outlier_config."""
+    with open(SCHEMA_DIR / f"{name}.yaml") as f:
+        return yaml.safe_load(f)
+
+
 def column_dtype(col: dict) -> pl.DataType:
     try:
         return DTYPES[col["data_type"]]

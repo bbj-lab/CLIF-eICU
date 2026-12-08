@@ -271,6 +271,11 @@ def test_microbiology_culture(project):
         .rows()
     )
     assert warnings == [
+        # clifpy's key omits the fluid: blood and urine without growth at 17:00 share it (MB-10)
+        (
+            "duplicate_key",
+            "hospitalization_id,collect_dttm,organism_category,result_dttm",
+        ),
         ("required_all_null", "order_dttm"),
         ("required_nulls", "organism_category"),
         ("required_all_null", "result_dttm"),

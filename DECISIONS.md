@@ -78,8 +78,9 @@ Also of note:
 - **Target version: G-1 (Adopted).** CLIF 2.1, although the CLIF repository's
   main branch has moved to 3.0. Use with 3.0 tools will need a migration.
 - **Validation: G-3, G-7 (Adopted).** The checks are this project's own
-  (`clif_etl/validate.py`), run against clifpy's schema files. clifpy itself is
-  not run, so a clean report does not mean that clifpy's full validation passes.
+  (`clif_etl/validate.py`), run against clifpy's schema files and its composite
+  keys and ranges. clifpy itself is not run. Its assessment reports errors on the
+  full output that are expected; the README lists them.
 - **Patients under 18 kept: H-6 (Approved).** 476 hospitalizations (437 patients)
   under 18, including 18 at age 0, are kept against the ETL guide. Code that
   assumes adults must filter on `age_at_admission`.
@@ -99,16 +100,31 @@ columns, in schema order, with CLIF dtypes. IDs are strings and datetimes are
 UTC. Columns eICU cannot provide are typed nulls, and any column outside the
 schema is an error (`clif_etl/conform.py`).
 
-**G-3 Validation on every run (Adopted; amended 2026-12-02).** Each table is
-checked against the vendored schema as soon as it is written: required columns,
-dtypes, permissible values, composite keys, lab reference units, clifpy's
-plausible ranges, and end times before start times
-(`admission_dttm`/`discharge_dttm`, `in_dttm`/`out_dttm`, and the lab and culture
-order, collection and result times). Not-permissible values and wrong lab units
-are errors and fail the run. Missing required values, values outside clifpy's
-ranges and end times before start times are warnings. _Why the time check:_ H-5
-promised that validation reports stays that end before they start, and until this
-amendment it did not.
+**G-3 Validation on every run (Adopted; amended 2026-12-02 and 2026-12-08).**
+Each table is checked as soon as it is written, against the vendored schema and
+two vendored clifpy rule files, `validation_rules.yaml` and
+`outlier_config.yaml`:
+
+- required columns, dtypes, permissible values and lab reference units;
+- composite keys: the schema's, and clifpy's key for the table;
+- clifpy's plausible ranges, by category and, for medication doses, by category
+  and unit, matched in lower case as clifpy's assessment matches them;
+- end times before start times (`admission_dttm`/`discharge_dttm`,
+  `in_dttm`/`out_dttm`, and the lab and culture order, collection and result
+  times);
+- times outside the hospitalization, from `admission_dttm` to `discharge_dttm`,
+  for the time columns clifpy checks, when the output holds the hospitalization
+  table.
+
+Missing required columns, wrong dtypes, not-permissible values and wrong lab
+units are errors and fail the run. The other findings are warnings, because
+values are kept as recorded. A warning notes when more than 10% of the rows
+checked are affected, which clifpy's assessment reports as an error. _Why the
+time check:_ H-5 promised that validation reports stays that end before they
+start, and until the first amendment it did not. _Why the second amendment:_ the
+schemas declare keys only for patient, hospitalization and adt, and declare
+ranges only for vitals and some labs, so validation missed duplicate keys,
+implausible values and out-of-stay times that clifpy reports.
 
 **G-4 Prepared Parquet copies (Adopted).** The raw `.csv.gz` files are verified
 against `SHA256SUMS.txt` and converted once to typed Parquet in `data/parquet/`
@@ -1190,9 +1206,10 @@ hospitals, in 99 categories.
 - Labels: order 772,989; PRN order 565,371; dispensing 65,403.
 - Identified by name 929,997; by code 387,361; by a code named in other tables
   86,405.
-- Validation: 0 errors. 3 warnings for required nulls: `med_dose` and
-  `med_dose_unit` (24.94% each) and `med_route_category` (9.51%). The validator
-  does not check clifpy's medication outlier ranges.
+- Validation: 0 errors and 4 warnings: required nulls in `med_dose` and
+  `med_dose_unit` (24.95% each) and `med_route_category` (9.52%), and 100,209
+  orders (7.14%) that start before admission (MI-3). No dose is outside clifpy's
+  ranges, because MI-9 excludes the doses above them.
 
 ## RS: respiratory_support
 
@@ -1231,10 +1248,10 @@ carried forward or interpolated.
   and 3,571 after discharge (1,063 more than 24 h after).
 
 (`hospitalization_id`, `recorded_dttm`) is unique by construction. That is
-clifpy's composite key; the vendored schema does not declare it, so a test checks
-it. _Why:_ clifpy's waterfall forward-fills device, mode and settings. Filling
-here would do that twice and hide what was charted. _Rejected:_ forward-filling;
-ventilation episodes from respiratoryCare, which has too few ventilation times.
+clifpy's composite key, which validation checks (G-3), and so does a test. _Why:_
+clifpy's waterfall forward-fills device, mode and settings. Filling here would do
+that twice and hide what was charted. _Rejected:_ forward-filling; ventilation
+episodes from respiratoryCare, which has too few ventilation times.
 
 **RS-3 Settings and observations (Adopted; RR (patient) for the project owner to
 confirm).** For each CLIF column, the YAML lists eICU labels in precedence order;
@@ -1521,10 +1538,10 @@ built in 4 s).
 - Outside clifpy's ranges (kept, V-5): `tidal_volume_obs` 1.15%,
   `tidal_volume_set` 1.11%, `flow_rate_set` 0.47%, `pressure_control_set` 0.29%,
   `lpm_set` 0.24%, `minute_vent_obs` 0.13%, and every other column 0.11% or less.
-  The validator does not check these ranges, which are not vendored.
-- Validation: 0 errors and 20 required-null warnings. Two of these are
-  `inspiratory_time_set` and `peep_obs`, which are entirely null. Most settings
-  apply only to ventilated rows.
+- Validation: 0 errors and 35 warnings: 20 for required nulls, 14 for values
+  outside clifpy's ranges, and 1 for the 75,543 rows (0.94%) outside the
+  hospitalization (RS-2). Two of the required columns, `inspiratory_time_set` and
+  `peep_obs`, are entirely null. Most settings apply only to ventilated rows.
 
 ## PA: patient_assessments
 
@@ -1698,9 +1715,10 @@ to the latest entry on the hospital timeline, then the highest row id (G-5).
 - 2,405 of those had differing values: `gcs_total` 1,154, `gcs_verbal` 414,
   `gcs_motor` 288, `gcs_eye` 275 and RASS 274.
 
-_Why:_ clifpy defines no composite key for this table, and one value per category
-and minute keeps score series unambiguous. The earlier attempt had 15.6%
-duplicate keys. _Rejected:_ keeping every row.
+_Why:_ clifpy's composite key for this table is (`hospitalization_id`,
+`recorded_dttm`, `assessment_category`), and one value per category and minute
+keeps score series unambiguous. The earlier attempt had 15.6% duplicate keys.
+_Rejected:_ keeping every row.
 
 **PA-10 Values as charted (Adopted).**
 
@@ -1781,9 +1799,10 @@ hospitals (45 MB, built in 8 s, about 5 GB peak memory).
 | `TOF`                                    |     1,283 |              140 |         9 |
 | `NVPS`                                   |       775 |              175 |         1 |
 
-Validation: 0 errors and 3 warnings. `categorical_value` is null in 98.3% of rows
+Validation: 0 errors and 6 warnings. `categorical_value` is null in 98.3% of rows
 and `numerical_value` in 1.7% (both allowed to be missing), and `text_value` is
-entirely null.
+entirely null. 504 NRS scores and 3 CPOT totals are outside clifpy's ranges, and
+185,884 rows (0.93%) fall outside the hospitalization (PA-8).
 
 ## CS: code_status
 
@@ -2240,12 +2259,14 @@ for 1,024 hospitalizations.
 | `yeast`                          |   142 |
 | 23 other groups                  |   701 |
 
-Validation: 0 errors and 3 warnings (`order_dttm` and `result_dttm` entirely
-null; `organism_category` null in 18.6%). clifpy's composite key
-(`hospitalization_id`, `collect_dttm`, `organism_category`, `result_dttm`) omits
-the fluid. It repeats for 538 rows (6.4%), e.g. blood and urine both without
-growth at one time, which clifpy reports as a warning; its error threshold is
-10%.
+Validation: 0 errors and 5 warnings: `order_dttm` and `result_dttm` entirely
+null; `organism_category` null in 18.6%; clifpy's composite key repeated; and
+22.4% of collections outside the hospitalization (MB-4), which clifpy's
+assessment reports as an error. clifpy's composite key (`hospitalization_id`,
+`collect_dttm`, `organism_category`, `result_dttm`) omits the fluid. It repeats
+for 538 rows (6.4%; 272 beyond the first row of each key), e.g. blood and urine
+both without growth at one time, which clifpy reports as a warning; its error
+threshold is 10%.
 
 ## MS: microbiology_susceptibility
 
@@ -2468,7 +2489,8 @@ _Output:_ 6,977 rows for 1,344 of 166,355 hospitalizations (0.8%) at 79
 hospitals: `cvvhd` 5,450 rows (1,085 hospitalizations, 77 hospitals) and `cvvh`
 1,527 (316, 44). The median is 4 rows per hospitalization, up to 60; 288
 hospitalizations have a single row. Built in under a second. Validation: 0 errors
-and 5 warnings (CR-4).
+and 6 warnings: the 5 entirely null columns (CR-4) and 27 rows outside the
+hospitalization.
 
 ## PO: position
 
@@ -2565,12 +2587,14 @@ against clifpy 2.1 (G-1).
 
 **EC-2 Device presence only (Adopted; for the project owner to confirm).**
 `device_metric_name`, `device_rate`, `sweep`, `flow` and `fdO2` are null on every
-row. Validation reports this as 4 warnings. _Why:_ eICU records no MCS settings
-in structured form. No table has an augmentation, ratio, sweep, FdO2 or RPM
-label, and the nurseAssessment "Settings" attribute holds 79 free-text rows, none
-of them a plain number. Sweep and FdO2 apply only to ECMO. _Rejected:_ not
-building the table, which would lose IABP for 1,262 hospitalizations; parsing
-free text; filling typical values.
+row. Validation reports this as 4 warnings. clifpy's assessment reports
+`device_rate`, `sweep` and `flow` as errors, and reports `fdO2` as a missing
+column, because it lowercases column names before it looks for `fdO2`. _Why:_
+eICU records no MCS settings in structured form. No table has an augmentation,
+ratio, sweep, FdO2 or RPM label, and the nurseAssessment "Settings" attribute
+holds 79 free-text rows, none of them a plain number. Sweep and FdO2 apply only
+to ECMO. _Rejected:_ not building the table, which would lose IABP for 1,262
+hospitalizations; parsing free text; filling typical values.
 
 **EC-3 Sources and times (Adopted).**
 

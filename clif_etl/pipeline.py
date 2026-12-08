@@ -92,7 +92,8 @@ def write_parquet(lf: pl.LazyFrame, path: Path) -> None:
 
 def _report(config: PipelineConfig, table: str) -> int:
     out = config.output_path / f"clif_{table}.parquet"
-    issues = validate(out, table)
+    # the window check compares times with the hospitalization table of the same output, if built
+    issues = validate(out, table, config.output_path / "clif_hospitalization.parquet")
     issues.write_csv(config.output_path / f"clif_{table}_validation.csv")
     counts = dict(issues.group_by("severity").len().iter_rows())
     logger.info(
