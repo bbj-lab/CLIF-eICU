@@ -141,7 +141,10 @@ def with_mapping(config_path: Path, tmp_path: Path, edit) -> None:
     mappings = tmp_path / "mappings"
     shutil.copytree(REPO / "mappings", mappings)
     path = mappings / "code_status.yaml"
-    path.write_text(edit(path.read_text()))
+    text = path.read_text()
+    edited = edit(text)
+    assert edited != text, "the edit no longer matches code_status.yaml"
+    path.write_text(edited)
     cfg = yaml.safe_load(config_path.read_text())
     cfg["mappings_path"] = str(mappings)
     config_path.write_text(yaml.safe_dump(cfg))
@@ -181,11 +184,11 @@ def test_unlisted_care_limitation_value_raises(project):
     [
         lambda t: t + "\nextra_key: 1\n",
         lambda t: t.replace(
-            "{roles: [full], category: Full}",
-            "{roles: [full], category: Full, note: x}",
+            "{ roles: [full], category: Full }",
+            "{ roles: [full], category: Full, note: x }",
         ),
         lambda t: t.replace(
-            "  - {roles: [full], category: Full}\n", ""
+            "  - { roles: [full], category: Full }\n", ""
         ),  # a role without a single-role rule
     ],
     ids=["unknown top-level key", "unknown rule key", "uncovered role"],

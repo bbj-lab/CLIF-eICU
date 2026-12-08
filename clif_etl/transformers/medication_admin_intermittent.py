@@ -21,6 +21,8 @@ KEY = [
 ]  # clifpy's composite key
 ROUTE_CLASSES = {"no_category", "unknown", "local", "continuous"}  # MI-7 ... MI-9
 UNIT_CLASSES = {"rate", "unparsed"}  # MI-9, MI-10
+# MI-9: a dose in one mass unit is compared with a bolus maximum given in another
+MASS_IN_MCG = {"mcg": 1.0, "mg": 1_000.0, "g": 1_000_000.0}
 NUM = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+"  # 650, 1,000, 0.5, .5
 DOSE = (
     rf"^({NUM})(?: ?- ?({NUM}))? ?(.*)$"  # MI-10: number, the end of a range, unit text
@@ -206,6 +208,11 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
             self.require_keys(spec, {"unit", "max"}, f"continuous.max_bolus_dose.{cat}")
             if cat not in groups:
                 self._fail("continuous.max_bolus_dose", f"{cat!r} has no med_group")
+            if spec["unit"] not in MASS_IN_MCG:
+                self._fail(
+                    "continuous.max_bolus_dose",
+                    f"{cat!r} unit must be one of {sorted(MASS_IN_MCG)}",
+                )
         self.require_keys(
             m["catheter_clearance"],
             {"med_category", "unit", "max"},
@@ -303,18 +310,22 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
             },
             orient="row",
         ).lazy()
+        # MI-9: the bolus maximum, with the size of its unit in mcg
         bolus = pl.DataFrame(
             [
-                (c, s["unit"], float(s["max"]))
+                (c, MASS_IN_MCG[s["unit"]], float(s["max"]))
                 for c, s in cont["max_bolus_dose"].items()
             ],
             schema={
                 "med_category": pl.String,
-                "_unit": pl.String,
+                "_max_bolus_unit": pl.Float64,
                 "_max_bolus": pl.Float64,
             },
             orient="row",
         ).lazy()
+        mass = pl.col("_unit").replace_strict(
+            MASS_IN_MCG, default=None, return_dtype=pl.Float64
+        )
         disp = m["dispensing"]
         lf = (
             self._identified()
@@ -343,7 +354,7 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
                 ).alias("_combo"),
             )
             .join(strengths, on=["drugname", "med_category"], how="left")
-            .join(bolus, on=["med_category", "_unit"], how="left")
+            .join(bolus, on="med_category", how="left")
             .with_columns(
                 # MI-10: a single number with a listed unit; ranges, codes and other units give no dose
                 (
@@ -381,9 +392,12 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
                     pl.col("drugname").is_null()
                     & pl.col("drughiclseqno").is_in(cont["hicl"])
                 )
-                | (
+                | (  # a dose in a mass unit, converted to the maximum's unit
                     dose_ok
-                    & (pl.col("_number") > pl.col("_max_bolus")).fill_null(False)
+                    & (
+                        pl.col("_number") * mass / pl.col("_max_bolus_unit")
+                        > pl.col("_max_bolus")
+                    ).fill_null(False)
                 )
             ).alias("_continuous"),
             # MI-8: local routes, and alteplase at a catheter-clearance dose or without a dose in mg

@@ -159,11 +159,11 @@ version writes identical files, at any thread count (G-9).
 | `clif_patient.parquet`                       |     139,367 | \~0.7 MB | Sex, race, ethnicity and in-hospital death time                                                                                                                        |
 | `clif_hospitalization.parquet`               |     166,355 | \~2.3 MB | Hospital stays: admission and discharge, age, admission type, discharge category                                                                                       |
 | `clif_adt.parquet`                           |     178,949 | \~1.7 MB | ICU stays with ICU type and hospital teaching status; consecutive unit stays in one unit type are merged                                                               |
-| `clif_vitals.parquet`                        | 106,175,500 | \~319 MB | Charted heart rate, blood pressure, respiratory rate, SpO2 and temperature; admission height and weight; charted body weights                                          |
+| `clif_vitals.parquet`                        | 106,434,049 | \~319 MB | Charted heart rate, blood pressure, respiratory rate, SpO2 and temperature; admission height and weight; charted body weights                                          |
 | `clif_labs.parquet`                          |  27,237,977 | \~239 MB | 46 CLIF lab categories from 43 eICU lab names, in CLIF reference units                                                                                                 |
-| `clif_medication_admin_continuous.parquet`   |   4,401,883 |  \~12 MB | Infusion rates charted on the flowsheet: 60 drug and fluid categories for 56,544 hospitalizations, in the charted unit (56% ml/hr)                                     |
-| `clif_medication_admin_intermittent.parquet` |   1,403,763 |  \~16 MB | Pharmacy order starts (not administrations) of 99 intermittent drug categories for 130,350 hospitalizations, with the dose as ordered                                  |
-| `clif_respiratory_support.parquet`           |   8,040,744 |  \~35 MB | O2 devices, ventilator settings and observations charted per minute, for 140,890 hospitalizations; IMV is inferred from ventilator settings where no device is charted |
+| `clif_medication_admin_continuous.parquet`   |   4,401,876 |  \~12 MB | Infusion rates charted on the flowsheet: 60 drug and fluid categories for 56,544 hospitalizations, in the charted unit (56% ml/hr)                                     |
+| `clif_medication_admin_intermittent.parquet` |   1,403,362 |  \~16 MB | Pharmacy order starts (not administrations) of 99 intermittent drug categories for 130,350 hospitalizations, with the dose as ordered                                  |
+| `clif_respiratory_support.parquet`           |   8,046,917 |  \~35 MB | O2 devices, ventilator settings and observations charted per minute, for 141,011 hospitalizations; IMV is inferred from ventilator settings where no device is charted |
 | `clif_patient_assessments.parquet`           |  20,027,479 |  \~42 MB | GCS (components and total), RASS, SAS, pain scores (NRS, CPOT, NVPS), CAM-ICU, ICDSC, Braden, Morse fall scale and train-of-four, for 164,753 hospitalizations         |
 | `clif_code_status.parquet`                   |     186,221 | \~1.4 MB | Each change of the care plan's code status, for 134,874 patients                                                                                                       |
 | `clif_hospital_diagnosis.parquet`            |   1,008,830 | \~2.5 MB | ICD-9-CM and ICD-10-CM codes of the diagnoses documented in the ICU (not billing codes), for 141,452 hospitalizations                                                  |
@@ -173,18 +173,27 @@ version writes identical files, at any thread count (G-9).
 | `clif_position.parquet`                      |     177,361 | \~0.5 MB | Charted body positions (prone or not) for 8,734 hospitalizations at 14 hospitals, plus prone-positioning treatment entries                                             |
 | `clif_ecmo_mcs.parquet`                      |       4,344 |  \~34 kB | Documented IABP (1,262 hospitalizations) and HeartMate II (1) use; no device settings                                                                                  |
 
-Validation of all sixteen tables reports no errors, and
-`medication_admin_continuous`, `code_status`, `microbiology_susceptibility` and
-`position` have no warnings. The warnings for the others are:
+Validation of all sixteen tables reports no errors, and `code_status` and
+`microbiology_susceptibility` have no warnings. The warnings for the others are:
 
 - `birth_date` is unavailable in eICU.
 - `death_dttm` is empty for patients who left hospital alive.
 - 84 hospitalizations have no age.
 - 13 hospital stays and 2 ICU unit stays end before they start in the source
   data. They are kept as recorded (H-5, A-3).
-- Small fractions of vitals and labs fall outside clifpy's plausible ranges, e.g.
-  0.08% of respiratory rates and 0.82% of weights, mostly charted weights below
-  30 kg. Values are kept as recorded (decisions V-5, L-10).
+- Times fall outside the hospitalization, from `admission_dttm` to
+  `discharge_dttm`, in 11 tables, mostly before admission: for example 1.2% of
+  vitals, 6.4% of lab collections and 7.1% of intermittent medication orders.
+  They are kept as recorded (MC-13, MI-3, MB-4).
+- clifpy's composite keys repeat in three tables. In `vitals` (3.6% of rows), a
+  blood pressure from two sources (mostly invasive and non-invasive), or Heart
+  Rate and Pulse, is charted at the same minute. In `microbiology_culture` (272
+  rows) the key omits the fluid (MB-10). In `labs` (434 rows) two eICU labs give
+  one category, or copies of a draw differ (L-6, L-13).
+- Small fractions of values fall outside clifpy's plausible ranges, e.g. 0.08% of
+  respiratory rates, 0.82% of weights (mostly charted weights below 30 kg), 7.5%
+  of troponin I results and 1.1% of tidal volumes. Values are kept as recorded
+  (decisions V-5, L-10). The infusion rates outside the ranges are listed below.
 - `ecmo_mcs`'s required `device_rate`, `sweep`, `flow` and `fdO2` columns are
   entirely null, because eICU records no device settings (EC-2).
 - `crrt_therapy`'s five required flow, fluid-rate and ultrafiltration columns are
@@ -206,6 +215,34 @@ Validation of all sixteen tables reports no errors, and
   medication"); `text_value` is entirely null (PA-10).
 - `hospital_diagnosis`'s required `poa_present` is entirely null, because eICU
   does not record present-on-admission (DX-6).
+
+clifpy's own data-quality assessment (clifpy 2.1.0, `run_full_dqa` with every
+table) reports 39 errors on the full output. Each is expected:
+
+- **Permissible values that never occur** (26 errors, in 13 tables). clifpy
+  reports an error for each category column in which some permissible value is
+  absent. eICU covers ICU stays only and does not record many CLIF categories,
+  e.g. ward and ED locations (A-1), languages, or most of the organisms in the
+  list.
+- **Required columns at least 50% null** (8 errors). eICU does not record
+  `patient.birth_date`, `hospital_diagnosis.poa_present` (DX-6),
+  `microbiology_culture.order_dttm` and `result_dttm` (MB-4), or `ecmo_mcs`'s
+  `device_rate`, `sweep` and `flow` (EC-2). `respiratory_support.tracheostomy` is
+  98% null, because it is set only where a source documents the airway (RS-10).
+- **`ecmo_mcs.fdO2` missing** (1 error). The column is present and entirely null
+  (EC-2). clifpy lowercases column names before it looks for `fdO2`, so it does
+  not find it.
+- **Infusion rates outside clifpy's range in more than 10% of rows** (3 errors):
+  ketamine in mg/hr (41% above 20 mg/hr; median 20, at 72 hospitalizations),
+  pentobarbital in mg/hr (99% above 50 mg/hr; median 240, at 2 hospitalizations)
+  and propofol in mg/kg/hr (1 of 3 rows). Rates are kept as charted (MC-8).
+- **Culture collections outside the hospitalization** (1 error): 22.4% of
+  `microbiology_culture` rows, 1,869 of them before admission, mostly within a
+  day (cultures taken before admission, e.g. in the ED; MB-4).
+
+Its warnings include the composite keys, ranges and times above, and
+`respiratory_support` rows that lack settings clifpy expects for the device: each
+row holds only what was charted at that minute (RS-2).
 
 Outputs contain patient-level data covered by the PhysioNet data use agreement.
 `data/` and `output/` are excluded from git; don't commit or share them.
@@ -270,7 +307,8 @@ Outputs contain patient-level data covered by the PhysioNet data use agreement.
   ventilated patients, so a minute with a set tidal volume, a pressure-control
   setting or an invasive mode and no device is IMV with `device_name` null: 68%
   of IMV rows (RS-8). The nurse field "O2 L/%" is read as a flow up to 15 and an
-  FiO2 from 21 (RS-7). Tidal volumes charted in litres are converted to mL
+  FiO2 from 21 (RS-7); a value marked "%" is always an FiO2, and FiO2 fractions
+  start at 0.21 (RS-6). Tidal volumes charted in litres are converted to mL
   (RS-6). `tracheostomy` is set only where an airway is documented (RS-10). At
   hospitals 243, 244 and 245, "TV/kg IBW" holds the set tidal volume and "Exhaled
   MV" an exhaled tidal volume, so the first is read as `tidal_volume_set` and the
@@ -337,10 +375,10 @@ clif_etl/
   prepare.py            *.csv.gz -> Parquet, checksum and UTF-8 checks, manifest
   timeline.py           eICU offsets -> CLIF datetimes (the time model)
   conform.py            CLIF 2.1 column order and dtypes
-  validate.py           checks against the CLIF 2.1 schemas
+  validate.py           checks against the CLIF 2.1 schemas and clifpy's rules
   summary.py            descriptive summaries
   pipeline.py           table registry and run loop
-  schemas/clif_2.1/     CLIF 2.1 schemas vendored from clifpy (Apache-2.0)
+  schemas/clif_2.1/     CLIF 2.1 schemas and rules vendored from clifpy (Apache-2.0)
   transformers/         one module per CLIF table
 tests/                  synthetic fixtures and tests
 data/                   raw link and prepared Parquet (not committed)

@@ -14,11 +14,15 @@
 # (RS-3, RS-5).
 
 numeric: # CLIF column -> sources in precedence order (RS-3)
-  # convert (RS-6): fraction_or_percent keeps 0-1 as a fraction, divides 21-100 by 100 and drops other
+  # convert (RS-6): fraction_or_percent keeps 0.21-1 as a fraction, divides 21-100 by 100 and drops other
   # values; litres_or_ml multiplies values in (0, 3] by 1000, since a tidal volume that small can only
   # be in litres (median 0.5 in every tidal-volume label). Lab sources list the reported units they
   # accept (labmeasurenameinterface); other units are not read. `hospitals` reads a source only at the
   # listed hospitals (patient.hospitalid), `not_hospitals` everywhere else (RS-13).
+  # Charted text (RS-6): a trailing "%" and enclosing brackets are removed, so "40%", "(4)" and "<4>" are
+  # numbers; "<0.25" and ">15.00" are censored and not read. A value marked "%" is an FiO2 percentage:
+  # from a fio2_set or lpm_set source it becomes fio2_set (21-100, divided by 100), ranked after the
+  # fio2_set sources; in any other column it is not read.
   fio2_set:
     - { table: respiratoryCharting, label: FiO2, convert: fraction_or_percent } # 3,075,308 rows
     - { table: respiratoryCharting, label: "FIO2 (%)", convert: fraction_or_percent } # 144,478
@@ -121,8 +125,10 @@ numeric: # CLIF column -> sources in precedence order (RS-3)
 
 o2_flow_or_percent: # sources whose values are an O2 flow or an FiO2 percentage (RS-7)
   flow_max: 15 # 0-15 -> lpm_set
-  percent_min: 21 # 21-100 -> fio2_set / 100; other values are dropped
-  ignore_with_device: [High Flow NC] # not read at a minute whose device is high-flow nasal cannula
+  percent_min: 21 # 21-100 -> fio2_set / 100; other values are dropped. A value marked "%" is a percentage.
+  # At a minute whose device is high-flow nasal cannula, a value not marked "%" is read only as a flow:
+  # a flow of 21-60 is as likely there as an FiO2.
+  flow_only_with_device: [High Flow NC]
   sources: # after every numeric source of lpm_set and fio2_set, in this order
     - { table: nurseCharting, label: O2 L/% } # 1,984,890
     - { table: lab, label: FiO2, units: ["%/L", "% or L"] } # 7,228

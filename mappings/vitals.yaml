@@ -12,6 +12,9 @@ nurse_charting:
     - { label: Pulse, name: Value, vital_category: heart_rate }
     - { label: Respiratory Rate, name: Respiratory Rate, vital_category: respiratory_rate }
     - { label: O2 Saturation, name: O2 Saturation, vital_category: spo2 }
+    # Charted under "Other Vital Signs and Infusions" at 23 hospitals, mostly where O2 Saturation is
+    # not charted (V-2)
+    - { label: SpO2, name: Value, vital_category: spo2 }
     - {
         label: Non-Invasive BP,
         name: Non-Invasive BP Systolic,

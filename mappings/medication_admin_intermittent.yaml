@@ -763,7 +763,8 @@ continuous:
     - "fentaNYL 2000 mcg in D5W 100 mL INFUSION Final Conc = 20 mcg/mL"
   hicl: [6342, 22724, 24523] # nameless rows; named rows are infusion bags (6342: morphine in D5W)
   # A dose above clifpy's maximum intermittent dose (outlier_config.yaml, "upper bound" for a bolus) is an
-  # infusion supply: a bag, vial or PCA syringe, not a bolus.
+  # infusion supply: a bag, vial or PCA syringe, not a bolus. A dose in mcg, mg or g is converted to the
+  # maximum's unit first, so 2.5 mg of fentanyl exceeds 500 mcg; other units are not compared (MI-9).
   max_bolus_dose:
     propofol: { unit: mg, max: 400 }
     midazolam: { unit: mg, max: 20 }
