@@ -474,6 +474,34 @@ def test_hospital_exclusion(project, tmp_path):
     ]
 
 
+def test_bolus_maximum_in_any_mass_unit(project):
+    """MI-9: a dose is compared with clifpy's bolus maximum after conversion to the maximum's unit."""
+    write_meds(
+        project,
+        [
+            med(1, 100, 60, "FENTANYL", dosage="2.5 mg"),  # 2,500 mcg > 500 mcg: a bag
+            med(2, 100, 120, "FENTANYL", dosage="0.1 mg"),  # 100 mcg: kept as written
+            med(3, 100, 180, "FENTANYL", dosage="100 mcg"),
+            med(4, 100, 240, "FENTANYL", dosage="0.5 mg"),  # the maximum itself: kept
+            med(5, 100, 300, MDZ, dosage="2000 mcg"),  # 2 mg: kept
+            med(6, 100, 360, MDZ, dosage="25000 mcg"),  # 25 mg > 20 mg
+            med(7, 100, 420, "PROPOFOL", dosage="1 g"),  # 1,000 mg > 400 mg
+            med(8, 100, 480, "FENTANYL", dosage="2 ml"),  # not a mass: not compared
+        ],
+    )
+    errors, out, _ = build(project)
+    assert errors == 0
+    assert out.sort("admin_dttm").select(
+        "med_order_id", "med_dose", "med_dose_unit"
+    ).rows() == [
+        ("2", 0.1, "mg"),
+        ("3", 100.0, "mcg"),
+        ("4", 0.5, "mg"),
+        ("5", 2000.0, "mcg"),
+        ("8", 2.0, "ml"),
+    ]
+
+
 def _name_under_two(m):
     m["drug_names"]["midazolam"].append(m["drug_names"]["lorazepam"][0])
     return m

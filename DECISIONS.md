@@ -1013,9 +1013,9 @@ _Why:_ the intermittent categories describe systemic exposure, and the 2.1 route
 categories have no local route. _Rejected:_ keeping local rows with a null route,
 which would count eye drops as antibiotic doses.
 
-**MI-9 Infusion orders left to medication_admin_continuous (Approved,
-2026-12-02).** 80,012 rows that describe an infusion are excluded. The reasons
-overlap:
+**MI-9 Infusion orders left to medication_admin_continuous (Approved, 2026-12-02;
+unit comparison corrected 2026-12-08).** 80,541 rows that describe an infusion
+are excluded. The reasons overlap:
 
 - a rate dose unit, e.g. mcg/kg/min, mg/hr or ml/hr (4,887 rows);
 - a continuous route, e.g. "pca" or "ivdrip" (1,932);
@@ -1023,15 +1023,23 @@ overlap:
 - a ready-to-infuse container name, e.g. "PROPOFOL 1000 MG/100 ML" (25,949);
 - a nameless code whose named rows are infusion bags (6,535);
 - a dose above clifpy's intermittent maximum for propofol (400 mg), midazolam (20
-  mg), fentanyl (500 mcg), hydromorphone (4 mg) or lorazepam (10 mg) (19,411).
-  This rule alone excludes 4,659: propofol 2,332, hydromorphone 940, midazolam
-  716, fentanyl 488 and lorazepam 183.
+  mg), fentanyl (500 mcg), hydromorphone (4 mg) or lorazepam (10 mg), after a
+  dose in another mass unit (mcg, mg or g) is converted to the maximum's unit
+  (19,984). This rule alone excludes 5,188: propofol 2,332, fentanyl 1,017,
+  hydromorphone 940, midazolam 716 and lorazepam 183.
 
-Most excluded rows are propofol (31,359), fentanyl (25,274) and midazolam
+Most excluded rows are propofol (31,359), fentanyl (25,803) and midazolam
 (9,874). _Why:_ infusions are charted in infusionDrug, which feeds
-medication*admin_continuous, so keeping the bag's order here would also count it
-as a bolus. A 1,000 mg propofol order is the bag, not a dose. \_Rejected:*
+`medication_admin_continuous`, so keeping the bag's order here would also count
+it as a bolus. A 1,000 mg propofol order is the bag, not a dose. _Rejected:_
 keeping these rows with the bag's amount as the dose.
+
+_Correction (2026-12-08):_ until then a dose was compared only with a maximum in
+its own unit, so fentanyl ordered in mg (median 2.5 mg, up to 400 mg) was never
+compared. The 529 such orders above 0.5 mg are now excluded. That removes 513
+output rows in 413 hospitalizations, and 112 fentanyl orders in mcg that shared
+their key now take their place (MI-15). Some of the 529 may be mcg doses entered
+as mg; the order does not tell the two apart.
 
 **MI-10 Doses as written (Approved, 2026-12-02).** `med_dose` and `med_dose_unit`
 are taken from `dosage` when it is one number and a listed unit, e.g. "1,000 MG"
