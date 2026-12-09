@@ -1581,8 +1581,8 @@ four nurse-charted items and the physical exam:
 Non-scores:
 
 - The total "Unable to score due to medication" (78,564 rows) and the verbal
-  "Trached or intubated" (3,443) are kept as `categorical_value`, with
-  `numerical_value` null.
+  "Trached or intubated" (3,443) are kept as `text_value`, with `numerical_value`
+  and `categorical_value` null (PA-10).
 - Empty values are not read: 88,274 eyes, 88,156 motor, 107,082 verbal and 529
   totals.
 
@@ -1682,7 +1682,7 @@ at `physicalexamoffset`, when the item was entered; eICU records no exam time.
 - Exams marked "estimated due to meds" (6,930) are not read, because an estimated
   GCS is not an observation.
 - "unable to score due to meds" (13,326) becomes `gcs_total` "Unable to score due
-  to medication".
+  to medication", in `text_value` (PA-10).
 - _Why:_ it gives a GCS to 32,429 hospitalizations with no nurse-charted GCS:
   164,250 hospitalizations have a GCS against 131,821 without it. Most unit stays
   have a single exam (median 1).
@@ -1720,16 +1720,30 @@ _Why:_ clifpy's composite key for this table is (`hospitalization_id`,
 keeps score series unambiguous. The earlier attempt had 15.6% duplicate keys.
 _Rejected:_ keeping every row.
 
-**PA-10 Values as charted (Adopted).**
+**PA-10 Values as charted (Adopted; non-scores amended 2026-12-09).**
 
-- Scores go in `numerical_value` and categorical results in `categorical_value`.
-  `text_value` is always null, because these items hold no free text.
+- Scores go in `numerical_value` and categorical results (CAM-ICU) in
+  `categorical_value`. A text charted in place of a score, saying why there is
+  none, goes in `text_value`: the GCS non-scores of PA-2 and PA-7 (95,090 rows).
+  `text_value` is otherwise null, because these items hold no free text.
 - There is no range filtering (V-5):
     - `NRS` has 500 values above 10 (up to 9,739) and 4 below 0, as well as 1,280
       non-integer scores such as 7.5;
     - `cpot_total` has 3 values above 8.
 - clifpy's schema has no ranges for assessments, so validation does not report
   these values.
+
+_Amended (2026-12-09):_ the GCS non-scores were in `categorical_value` until
+then. CLIF's data dictionary gives `categorical_value` to categorical outcomes
+(Pass/Fail, Yes/No) and `text_value` to "the textual explanation or notes from
+the assessment component", and the GCS is a 3–15 score. CLIF-TableOne's SOFA
+reads `gcs_total` from `numerical_value`, filling gaps with `categorical_value`
+cast to a number (`modules/sofa/calculator.py`, on `main` at bf2c321 and on the
+branches pushed that week). The text stopped its SOFA computation, and with it
+the critically ill Table One. _Checked_ on a 1-in-7 patient sample with TableOne
+a90950c and a8e7f1d: SOFA now completes, and the Table One reports it; with the
+earlier output, SOFA failed at its first batch. _Rejected:_ dropping the rows,
+which would lose why a GCS is missing.
 
 **PA-11 Exact matching and mapping checks (Adopted).** Items, scales and values
 are matched exactly. Each item's values are listed in a map, parsed as numbers,
@@ -1799,9 +1813,9 @@ hospitals (45 MB, built in 8 s, about 5 GB peak memory).
 | `TOF`                                    |     1,283 |              140 |         9 |
 | `NVPS`                                   |       775 |              175 |         1 |
 
-Validation: 0 errors and 6 warnings. `categorical_value` is null in 98.3% of rows
-and `numerical_value` in 1.7% (both allowed to be missing), and `text_value` is
-entirely null. 504 NRS scores and 3 CPOT totals are outside clifpy's ranges, and
+Validation: 0 errors and 6 warnings. `categorical_value` is null in 98.8% of
+rows, `numerical_value` in 1.7% and `text_value` in 99.5%, all allowed to be
+missing. 504 NRS scores and 3 CPOT totals are outside clifpy's ranges, and
 185,884 rows (0.93%) fall outside the hospitalization (PA-8).
 
 ## CS: code_status

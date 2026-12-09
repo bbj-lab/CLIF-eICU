@@ -212,9 +212,10 @@ Validation of all sixteen tables reports no errors, and `code_status` and
   are entirely null, because eICU records neither (RS-3). `device_category` is
   null in 61% of rows, mostly an O2 flow or FiO2 charted without a device at that
   minute.
-- `patient_assessments` has a null `categorical_value` in scored rows and a null
-  `numerical_value` in categorical results (CAM-ICU, "Unable to score due to
-  medication"); `text_value` is entirely null (PA-10).
+- `patient_assessments` holds scores in `numerical_value`, CAM-ICU results in
+  `categorical_value`, and the GCS non-scores ("Unable to score due to
+  medication", "Trached or intubated") in `text_value`, so each of these columns
+  is null in most rows (PA-10).
 - `hospital_diagnosis`'s required `poa_present` is entirely null, because eICU
   does not record present-on-admission (DX-6).
 
@@ -245,6 +246,28 @@ table) reports 39 errors on the full output. Each is expected:
 Its warnings include the composite keys, ranges and times above, and
 `respiratory_support` rows that lack settings clifpy expects for the device: each
 row holds only what was charted at that minute (RS-2).
+
+[CLIF-TableOne](https://github.com/Common-Longitudinal-ICU-data-Format/CLIF-TableOne)
+runs on this output with `"clif_version": "2.1"` (its template defaults to 3.0)
+and `"timezone": "Etc/GMT+6"` (the zone in `config.yaml`) in its
+`config/config.json`, and with `--no-ward`. On 2026-12-09, on a 1-in-7 sample of
+patients, TableOne a90950c and a8e7f1d completed validation (reported as
+partial), the critically ill Table One with SOFA, and the ECDFs:
+
+- **GCS**: its SOFA reads `gcs_total` from `numerical_value`, or from
+  `categorical_value` cast to a number, so the GCS non-scores are kept in
+  `text_value` (PA-10).
+- **Ward step**: eICU covers ICU stays only (A-1), so the ward cohort is empty,
+  and the ward step fails on an empty cohort
+  (`Must pass non-zero number of levels/codes`). `--no-ward` skips it.
+- **SOFA** needs a TableOne version that keeps `mode_name`: commit a90950c, or
+  the branch `fix/sofa-3.0-resp-creatinine` (a8e7f1d). On `main` (bf2c321), SOFA
+  fails with `unable to find column "mode_name"` whatever the data, and the
+  critically ill Table One fails with it.
+- **Sepsis (ASE)** rows are missing. TableOne runs clifpy's ASE in batches of
+  20,000 hospitalizations, clifpy fails on a batch with no blood culture
+  (`-(INTEGER, INTERVAL)`), and TableOne then skips ASE. Cultures come from 22
+  hospitals, and blood cultures cover 1,024 hospitalizations (MB-10).
 
 Outputs contain patient-level data covered by the PhysioNet data use agreement.
 `data/` and `output/` are excluded from git; don't commit or share them.

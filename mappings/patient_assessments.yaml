@@ -10,7 +10,8 @@
 # through the scale or tool charted with it at the same minute (scale + by_scale; PA-3, PA-4, PA-5).
 #   values: number: true   the charted text is a plain number;
 #           map            charted text -> numerical_value;
-#           categorical    charted text -> categorical_value (numerical_value null);
+#           categorical    charted text -> categorical_value (numerical_value null): a categorical result;
+#           text           charted text -> text_value (numerical_value null): why a score was not given (PA-10);
 #           exclude        texts that are not results (not read).
 #   Other values are not read.
 # assessment_group follows the CLIF schema. One row per hospitalization, minute and category: at one minute,
@@ -24,7 +25,7 @@ assessments:
     category: gcs_total
     values:
       number: true # 3-15; total = eyes + motor + verbal at 2,634,998 of 2,635,000 minutes
-      categorical: { Unable to score due to medication: Unable to score due to medication } # 78,564
+      text: { Unable to score due to medication: Unable to score due to medication } # 78,564
       # Not read: empty 529.
   - table: nurseCharting # 250,560 rows at 22 hospitals; the total of the "Best ..." responses
     label: Score (Glasgow Coma Scale)
@@ -36,7 +37,7 @@ assessments:
     label: notes/Progress Notes/Physical Exam/Physical Exam/Neurologic/GCS/Score
     category: gcs_total
     values:
-      categorical: { unable to score due to meds: Unable to score due to medication } # 13,326
+      text: { unable to score due to meds: Unable to score due to medication } # 13,326
   - table: physicalExam # 76,571 rows
     label: notes/Progress Notes/Physical Exam/Physical Exam/Neurologic/GCS
     category: gcs_total
@@ -147,7 +148,7 @@ assessments:
           Incomprehensible sounds: 2,
           Inappropriate words: 3,
         }
-      categorical: { Trached or intubated: Trached or intubated } # 3,443
+      text: { Trached or intubated: Trached or intubated } # 3,443
       # Not read (PA-2): "Orientation/ability to communicate questionable" 575, "Clearly oriented/can indicate
       # needs" 342 and "Clearly unresponsive" 334, which are not GCS verbal responses.
   - table: physicalExam # 241,365 rows

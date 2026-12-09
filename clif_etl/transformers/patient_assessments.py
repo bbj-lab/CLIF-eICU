@@ -58,7 +58,8 @@ TABLES = {
     ),
 }
 KEYS = {"assessments", "estimated_exams"}
-VALUE_KEYS = {"number", "map", "categorical", "exclude"}
+VALUE_KEYS = {"number", "map", "categorical", "text", "exclude"}
+RESULTS = ("categorical", "text")  # value keys that map a charted text to a text result
 MISSING = "missing"  # by_scale key: no scale charted at that minute (G-6)
 ORDER = (
     ["_rank", ENTERED, ROW],
@@ -184,12 +185,12 @@ class PatientAssessmentsTransformer(BaseTransformer):
     def _check_values(self, spec, where: str) -> None:
         if not isinstance(spec, dict) or not spec or set(spec) - VALUE_KEYS:
             self._fail(where, f"must have some of the keys {sorted(VALUE_KEYS)}")
-        if not {"number", "map", "categorical"} & set(spec):
-            self._fail(where, "reads no value: give number, map or categorical")
+        if not {"number", "map", *RESULTS} & set(spec):
+            self._fail(where, "reads no value: give number, map, categorical or text")
         if "number" in spec and spec["number"] is not True:
             self._fail(where, "number must be true (or left out)")
         texts: list = []
-        for key, kind in (("map", "number"), ("categorical", "text")):
+        for key, kind in (("map", "number"), *((r, "text") for r in RESULTS)):
             if key in spec:
                 if not isinstance(spec[key], dict) or not spec[key]:
                     self._fail(f"{where}.{key}", "must be a non-empty map")
@@ -217,12 +218,11 @@ class PatientAssessmentsTransformer(BaseTransformer):
             texts += spec["exclude"]
         if len(texts) != len(set(texts)):
             self._fail(where, "a text is listed twice")
-        if spec.get("number") and any(
-            _is_number_text(t) for t in spec.get("categorical", {})
-        ):
-            self._fail(
-                f"{where}.categorical", "a number cannot be a categorical result"
-            )
+        for key in RESULTS:
+            if spec.get("number") and any(
+                _is_number_text(t) for t in spec.get(key, {})
+            ):
+                self._fail(f"{where}.{key}", f"a number cannot be a {key} result")
 
     def _rows(self, table: str, labels: set) -> pl.LazyFrame:
         """Rows of `table` with one of `labels`, in uniform columns."""
@@ -324,19 +324,25 @@ class PatientAssessmentsTransformer(BaseTransformer):
         )
 
     def _values(self, charted: pl.LazyFrame) -> pl.LazyFrame:
-        """numerical_value and categorical_value from each rule's value spec; rows with neither are dropped."""
+        """numerical_value, categorical_value and text_value from each rule's value spec (PA-10); rows with none
+        of them are dropped."""
         texts = [
-            (j, text, float(n), None, False)
+            (j, text, float(n), None, None, False)
             for j, (_, _, r, _) in enumerate(self.rules)
             for text, n in r["values"].get("map", {}).items()
         ]
         texts += [
-            (j, text, None, c, False)
+            (j, text, None, c, None, False)
             for j, (_, _, r, _) in enumerate(self.rules)
             for text, c in r["values"].get("categorical", {}).items()
         ]
         texts += [
-            (j, text, None, None, True)
+            (j, text, None, None, t, False)
+            for j, (_, _, r, _) in enumerate(self.rules)
+            for text, t in r["values"].get("text", {}).items()
+        ]
+        texts += [
+            (j, text, None, None, None, True)
             for j, (_, _, r, _) in enumerate(self.rules)
             for text in r["values"].get("exclude", [])
         ]
@@ -347,6 +353,7 @@ class PatientAssessmentsTransformer(BaseTransformer):
                 VALUE: pl.String,
                 "_map": pl.Float64,
                 "_cat": pl.String,
+                "_text": pl.String,
                 "_excluded": pl.Boolean,
             },
             orient="row",
@@ -369,10 +376,12 @@ class PatientAssessmentsTransformer(BaseTransformer):
                 )
                 .alias("numerical_value"),
                 pl.when(~excluded).then(pl.col("_cat")).alias("categorical_value"),
+                pl.when(~excluded).then(pl.col("_text")).alias("text_value"),
             )
             .filter(
                 pl.col("numerical_value").is_not_null()
                 | pl.col("categorical_value").is_not_null()
+                | pl.col("text_value").is_not_null()
             )
         )
 
@@ -408,7 +417,7 @@ class PatientAssessmentsTransformer(BaseTransformer):
                 (pl.col(ENTERED) - pl.col("hospitaladmitoffset")).alias(ENTERED),
             )
         )
-        out = ["assessment_name", "numerical_value", "categorical_value"]
+        out = ["assessment_name", "numerical_value", "categorical_value", "text_value"]
         return (
             values.group_by(
                 KEY
@@ -429,6 +438,7 @@ class PatientAssessmentsTransformer(BaseTransformer):
                 .alias("assessment_group"),
                 "numerical_value",
                 "categorical_value",
+                "text_value",
             )
             .sort(KEY)
         )
