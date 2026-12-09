@@ -1,4 +1,6 @@
-# eICU-CRD to CLIF ETL Pipeline
+![](clif_construction_worker.jpeg)
+
+# eICU to CLIF-2.1 ETL Pipeline
 
 This repository converts the
 [eICU Collaborative Research Database](https://physionet.org/content/eicu-crd/2.0/)
