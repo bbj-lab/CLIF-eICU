@@ -115,6 +115,40 @@ The tests build all implemented tables from a small synthetic dataset. They chec
 the time model, the mappings, order independence, reproducible files, and CLIF
 validation.
 
+### 6. Review the mappings (optional)
+
+```bash
+uv run --with openpyxl python scripts/mapping_spreadsheet.py
+```
+
+This writes `output/review/eicu_to_clif_mappings.xlsx` for a clinical reviewer.
+It is laid out like the CLIF-MIMIC project's MIMIC-to-CLIF mapping spreadsheet,
+with one tab per mapping and a README tab with instructions and progress counts.
+Each row is an eICU source value or item, the CLIF value the pipeline gives it,
+and its count in eICU-CRD v2.0. Values the pipeline leaves out are listed as NO
+MAPPING, and CLIF categories that no eICU value gives as NOT AVAILABLE. Every tab
+ends with four columns: AI note (the comments in `mappings/` and notes from the
+AI that drafted the sheet), status, note and reviewer. The ISSUES LOG tab lists
+the decisions still open. It comes from
+`scripts/mapping_spreadsheet_issues.yaml`, which must be kept in step with
+DECISIONS.md. To review the workbook in Google Sheets, upload it to Google Drive
+and open it with Google Sheets. The script reads the prepared Parquet files and
+needs about 3 GB of memory.
+
+```bash
+uv run --with openpyxl python scripts/review_medication_mappings.py
+```
+
+This writes `output/review/medication_mapping_review.xlsx`, a closer look at the
+drug names. It has one row per rule that maps an eICU drug name to a CLIF
+category, with the names the rule decides, their row counts and columns for a
+verdict, and it lists every distinct name with the rules that decided it (MC-2,
+MI-4).
+
+Both workbooks hold eICU values and counts, so share them only with people
+credentialed for eICU-CRD. Text after a standalone "per" in an eICU free-text
+value is withheld, because it can name a clinician (MC-2).
+
 ## Time Model
 
 eICU records each event as minutes since the admission of one ICU unit stay. It
@@ -309,17 +343,17 @@ Outputs contain patient-level data covered by the PhysioNet data use agreement.
   minute (L-6). Exact duplicate rows are dropped (L-13).
 - **Continuous medications** are the rates charted on the infusion flowsheet
   (`infusionDrug`), one row per charted rate (MC-1). Drug names map to categories
-  by exact lists; unlisted names, boluses, epidurals, names with an empty unit
-  "()" and unit labels whose doses are off by about 1000× are excluded (MC-2,
-  MC-4, MC-7, MC-17, MC-18). The unit is the one in the drug name, and ml/hr
-  rates stay ml/hr because eICU rarely records the concentration (MC-6, MC-11). A
-  charted rate is `verify` and a zero or OFF rate is `stop`. Starts and dose
-  changes are not derived (MC-9).
+  by name patterns, checked against every distinct eICU name; unmatched names,
+  boluses, epidurals, names with an empty unit "()" and unit labels whose doses
+  are off by about 1000× are excluded (MC-2, MC-4, MC-7, MC-17, MC-18). The unit
+  is the one in the drug name, and ml/hr rates stay ml/hr because eICU rarely
+  records the concentration (MC-6, MC-11). A charted rate is `verify` and a zero
+  or OFF rate is `stop`. Starts and dose changes are not derived (MC-9).
 - **Intermittent medications** are eICU pharmacy orders, because eICU has no
   administration record (MI-1, MI-2). Each row is a non-cancelled order of a CLIF
   intermittent drug at its start time, with `mar_action_category` = `other` and a
   `mar_action_name` saying whether it is an order, a PRN order or a
-  dispensing-cabinet record (MI-13, MI-14). Drugs are identified by exact name
+  dispensing-cabinet record (MI-13, MI-14). Drugs are identified by name patterns
   or, where eICU suppressed the name, by HICL code (MI-4, MI-5, MI-12). Infusion
   orders, local routes (eye, topical, catheter lock) and catheter-clearance
   alteplase are excluded (MI-8, MI-9). Doses are as ordered, never converted
@@ -403,9 +437,12 @@ clif_etl/
   validate.py           checks against the CLIF 2.1 schemas and clifpy's rules
   summary.py            descriptive summaries
   pipeline.py           table registry and run loop
+  name_patterns.py      drug-name matching by regular expression (MC-2, MI-4)
   schemas/clif_2.1/     CLIF 2.1 schemas and rules vendored from clifpy (Apache-2.0)
   transformers/         one module per CLIF table
 tests/                  synthetic fixtures and tests
+scripts/                workbooks for a clinical review: mapping_spreadsheet.py (every
+                        mapping) and review_medication_mappings.py (drug names)
 data/                   raw link and prepared Parquet (not committed)
 output/                 CLIF tables (not committed)
 ```

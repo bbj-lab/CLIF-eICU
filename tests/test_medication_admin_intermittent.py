@@ -10,6 +10,9 @@ import yaml
 
 from clif_etl.config import load_config
 from clif_etl.pipeline import run_pipeline
+from clif_etl.transformers.medication_admin_intermittent import (
+    MedicationAdminIntermittentTransformer,
+)
 from tests.conftest import PATIENT_ROWS, REPO, write_staged
 
 TABLE = "medication_admin_intermittent"
@@ -502,8 +505,40 @@ def test_bolus_maximum_in_any_mass_unit(project):
     ]
 
 
-def _name_under_two(m):
-    m["drug_names"]["midazolam"].append(m["drug_names"]["lorazepam"][0])
+# MI-4, MI-11: medication drug names and the categories the reviewed name lists gave them, which the
+# patterns must keep. Combination products match several categories; some names match none.
+CLASSIFIED = [
+    ("HYDROmorphone", {"hydromorphone"}),  # not morphine
+    ("DILAUDID", {"hydromorphone"}),
+    ("MORPHINE SULFATE", {"morphine"}),
+    ("SOLU-MEDROL", {"methylprednisolone"}),
+    ("METHYLPREDNISOLONE SOD SUCC", {"methylprednisolone"}),  # not prednisone
+    ("PREDNISONE 20 MG PO TABS", {"prednisone"}),
+    ("LORazepam 2 MG/1 ML 1 ML INJ", {"lorazepam"}),
+    ("VALIUM", {"diazepam"}),
+    ("PERCOCET 5/325 TAB", {"acetaminophen", "oxycodone"}),
+    ("NORCO", {"acetaminophen"}),  # hydrocodone has no CLIF category
+    ("OXYCODONE IR", {"oxycodone"}),
+    ("VANCOmycin 1 GM in NS 250 mL IVPB", {"vancomycin"}),
+    ("VANCOMYCIN CONSULT TO PHARMACY", set()),  # a pharmacy consult, not a dose
+    ("PANTOPRAZOLE SODIUM 40 MG IV SOLR", set()),  # not an intermittent category
+]
+
+
+@pytest.fixture(scope="module")
+def rules():
+    """The transformer of the repository's mapping, for its drug-name rules; it reads no data."""
+    return MedicationAdminIntermittentTransformer(load_config(REPO / "config.yaml"))
+
+
+@pytest.mark.parametrize("drugname, categories", CLASSIFIED)
+def test_drugname_categories(rules, drugname, categories):
+    assert set(rules.classify(drugname)) == categories
+
+
+def _pattern_in_two(m):
+    """Give midazolam a lorazepam pattern too, so "Ativan" matches both and is no combination."""
+    m["drug_patterns"]["midazolam"].append("ativan")
     return m
 
 
@@ -518,12 +553,13 @@ def _code_in_both(m):
         lambda m: {**m, "extra": 1},
         lambda m: {**m, "mar_action_category": "given_maybe"},
         lambda m: {**m, "med_group": {**m["med_group"], "propofol": "analgesics"}},
-        lambda m: {**m, "drug_names": {**m["drug_names"], "foo": ["FOO"]}},
-        _name_under_two,
+        lambda m: {**m, "drug_patterns": {**m["drug_patterns"], "foo": ["foo"]}},
+        _pattern_in_two,
         _code_in_both,
+        lambda m: {**m, "excluded_drug_patterns": ["consult("]},
         lambda m: {
             **m,
-            "excluded_drug_names": [*m["excluded_drug_names"], "VANCOMYCIN"],
+            "drug_patterns": {**m["drug_patterns"], "midazolam": ["MIDAZOLAM"]},
         },
         lambda m: {
             **m,
@@ -531,13 +567,17 @@ def _code_in_both(m):
                 **m["combinations"],
                 "strengths": {
                     **m["combinations"]["strengths"],
-                    "PERCOCET 5/325 TAB": {"acetaminophen": 325, "morphine": 5},
+                    "percocet 5/325 tab": {"acetaminophen": 325, "morphine": 5},
                 },
             },
         },
         lambda m: {
             **m,
-            "continuous": {**m["continuous"], "drug_names": ["NOT A LISTED NAME"]},
+            "combinations": {**m["combinations"], "no_strength_names": ["PERCOCET"]},
+        },
+        lambda m: {
+            **m,
+            "continuous": {**m["continuous"], "drug_names": ["not a listed name"]},
         },
         lambda m: {
             **m,
@@ -557,11 +597,13 @@ def _code_in_both(m):
         "action not in CLIF 2.1",
         "group not in CLIF 2.1",
         "category without a group",
-        "name under two categories",
+        "name matching two categories",
         "code in both code lists",
-        "excluded name also listed",
+        "excluded pattern not a regular expression",
+        "pattern in upper case",
         "strength for another category",
-        "continuous name not listed",
+        "listed name not in lower case",
+        "continuous name matching no drug",
         "unknown catheter_clearance key",
         "route value not a category or class",
         "unit default not a class",

@@ -4,11 +4,12 @@
 # ("These are orders but do not necessarily reflect administration to the patient"), so each
 # output row is one non-cancelled order of a CLIF intermittent drug, timed at the order's start
 # (drugstartoffset) and labelled as an order, not as a recorded administration (MI-2).
-# Drugs are identified by exact drug name, or by HICL code where the name is suppressed (MI-4, MI-5).
-# Continuous infusions are left to medication_admin_continuous (MI-9); local routes are excluded (MI-8).
-# Doses are parsed as written, never converted (MI-10); combination products are split (MI-11).
-# Matching: drugname and HICL exactly; routeadmin, frequency, dosage after strip, whitespace collapse
-# and lower case.
+# Drugs are identified by patterns in the drug name, or by HICL code where the name is suppressed (MI-4,
+# MI-5). Continuous infusions are left to medication_admin_continuous (MI-9); local routes are excluded
+# (MI-8). Doses are parsed as written, never converted (MI-10); combination products are split (MI-11).
+# Matching: drugname in lower case with whitespace collapsed, by pattern (drug_patterns,
+# excluded_drug_patterns) or as listed (combinations, continuous); HICL exactly; routeadmin, frequency,
+# dosage after strip, whitespace collapse and lower case.
 
 # mar_action_name by row type, first match wins: dispensing marker, then prn = Yes, then order (MI-2, MI-13, MI-14).
 labels:
@@ -187,388 +188,56 @@ med_group:
   vecuronium: paralytics
   voriconazole: CMS_sepsis_qualifying_antibiotics
 
-# Exact eICU drugname -> med_category (MI-4). A name listed under two categories is a combination
-# product and yields one row per component (MI-11). Names occur at least 1,000 times in the full
-# table (eICU suppressed rarer names), so this list is the complete named vocabulary of these drugs.
-drug_names:
-  acetaminophen:
-    - "20.3 ML CUP : ACETAMINOPHEN 160 MG/5ML PO SOLN"
-    - "ACETAMIN/HYDROCODON 325MG/5MG"
-    - "ACETAMINOPHEN"
-    - "acetaminophen"
-    - "ACETAMINOPHEN  325 MG ORAL TAB"
-    - "ACETAMINOPHEN  500 MG ORAL TAB"
-    - "ACETAMINOPHEN  650 MG RECT SUPP"
-    - "acetaminophen (TYLENOL) tab 650 mg"
-    - "acetaminophen (TYLENOL) tab 975 mg"
-    - "acetaminophen (TYLENOL) tablet 650 mg"
-    - "ACETAMINOPHEN 1,000 MG/100 ML (10 MG/ML) IV SOLN"
-    - "ACETAMINOPHEN 10 MG/ML 100 ML VIAL"
-    - "ACETAMINOPHEN 325 MG PO TABS"
-    - "acetaminophen 325 mg po tabs"
-    - "ACETAMINOPHEN 325 MG RECTAL SUPPOSITORY"
-    - "acetaMINOPHEN 325 MG TAB"
-    - "ACETAMINOPHEN 325 MG TABLET"
-    - "ACETAMINOPHEN 500 MG PO TABS"
-    - "ACETAMINOPHEN 650 MG RE SUPP"
-    - "ACETAMINOPHEN 650 MG RECTAL SUPPOSITORY"
-    - "acetaMINOPHEN 650MG RECT SUPP"
-    - "ACETAMINOPHEN TAB"
-    - "Acetaminophen TAB"
-    - "acetaminophen-oxyCODONE 325 mg-5 mg oral tablet"
-    - "HYDROCODONE 5 MG-ACETAMINOPHEN 325 MG TABLET"
-    - "HYDROcodone-acetaminophen"
-    - "HYDROCODONE-ACETAMINOPHEN 10-325 MG PO TABS"
-    - "HYDROCODONE-ACETAMINOPHEN 5-325 MG PO TABS"
-    - "HYDROCODONE/APAP 5MG/325MG"
-    - "NORCO"
-    - "Norco 5 mg-325 mg"
-    - "NORCO 5/325 TAB"
-    - "OXYCODONE-ACETAMIN 5-325 MG"
-    - "oxyCODONE-acetaminophen"
-    - "OXYCODONE-ACETAMINOPHEN 5-325 MG PO TABS"
-    - "oxycodone-acetaminophen 5-325 mg po tabs"
-    - "OXYCODONE/APAP 5MG/325MG"
-    - "PERCOCET"
-    - "PERCOCET 5/325 TAB"
-    - "PERCOCET 5MG/325MG"
-    - "TYLENOL"
-    - "Tylenol"
-  alteplase:
-    - "1 EACH VIAL : ALTEPLASE 2 MG IJ SOLR"
-    - "ALTEPLASE   2 MG INJ RECON SOLN"
-    - "alteplase (CATHFLO ACTIVASE) inj 2 mg"
-    - "ALTEPLASE 1 MG/2ML SYR"
-    - "ALTEPLASE 2 MG IJ SOLR"
-  azithromycin:
-    - "AZITHROMYCIN"
-    - "azithromycin"
-    - "AZITHromycin 500 mg in NS 250 mL IV"
-    - "AZITHROMYCIN 500 MG IV SOLR"
-  cefazolin:
-    - "20 ML SYRINGE : CEFAZOLIN 2 G IN STERILE WATER 20 ML SYRINGE IV"
-    - "ANCEF"
-    - "ceFAZolin"
-    - "ceFAZolin (ANCEF) in Dextrose ivpb 2 g"
-    - "ceFAZolin 1 g powder for Inj"
-    - "CEFAZOLIN 2 G/100 ML NS"
-    - "ceFAZolin 2 Gm in NS 100 mL IVPB"
-    - "CEFAZOLIN 2 GM IN NS 100 ML IVPB (REPACKAGE)"
-    - "CEFAZOLIN 2GM SYR"
-  cefepime:
-    - "1 EACH VIAL : CEFEPIME HCL 1 GM IJ SOLR"
-    - "CEFEPIME"
-    - "cefepime"
-    - "CEFEPIME HCL 2 G IJ SOLR"
-    - "cefepime in D5W (MAXIPIME) ivpb 1 g"
-  ceftriaxone:
-    - "1 EACH VIAL : CEFTRIAXONE SODIUM 1 G IJ SOLR"
-    - "cefTRIAXone"
-    - "cefTRIAXone 1 GRAM in NS 50 mL IVPB"
-    - "cefTRIAXone in D5W (ROCEPHIN) ivpb 1 g"
-    - "CEFTRIAXONE SODIUM 1 G IJ SOLR"
-    - "ROCEPHIN"
-  ciprofloxacin:
-    - "CIPROFLOXACIN IN D5W 400 MG/200ML IV SOLN"
-  cisatracurium:
-    - "cisatracurium"
-  clindamycin:
-    - "clindamycin"
-  dexamethasone:
-    - "1 ML VIAL : DEXAMETHASONE SODIUM PHOSPHATE 4 MG/ML IJ SOLN"
-    - "DECADRON"
-    - "Decadron"
-    - "DEXAMETHASONE"
-    - "dexamethasone"
-    - "DEXAMETHASONE 4 MG PO TABS"
-    - "DEXAMETHASONE 4 MG/1ML INJECTION"
-  diazepam:
-    - "DIAZEPAM"
-    - "DIAZEPAM 5 MG PO TABS"
-    - "VALIUM"
-  diphenhydramine:
-    - "1 ML  -  DIPHENHYDRAMINE HCL 50 MG/ML IJ SOLN"
-    - "1 ML VIAL : DIPHENHYDRAMINE HCL 50 MG/ML IJ SOLN"
-    - "1 ML VIAL: DIPHENHYDRAMINE HCL 50 MG/ML IJ SOLN"
-    - "BENADRYL"
-    - "Benadryl"
-    - "diphenhydrAMINE"
-    - "diphenhydrAMINE 25 MG CAP"
-    - "diphenhydrAMINE 50 MG/1 ML 1 ML INJ"
-    - "DIPHENHYDRAMINE HCL"
-    - "diphenhydrAMINE HCl"
-    - "DIPHENHYDRAMINE HCL 25 MG PO CAPS"
-    - "DIPHENHYDRAMINE HCL 50 MG/ML IJ SOLN"
-    - "DIPHENHYDRAMINE HCL 50 MG/ML INJ SOLN"
-  etomidate:
-    - "ETOMIDATE"
-  fentanyl:
-    - "2 ML  -  FENTANYL CITRATE 0.05 MG/ML IJ SOLN"
-    - "2 ml : fentanyl citrate 0.05 mg/ml ij soln"
-    - "2 ML AMPULE: FENTANYL CITRATE 0.05 MG/ML IJ SOLN"
-    - "2 ML VIAL : FENTANYL CITRATE 0.05 MG/ML IJ SOLN"
-    - "2 ML VIAL: FENTANYL CITRATE 0.05 MG/ML IJ SOLN"
-    - "2 ML: FENTANYL CITRATE 0.05 MG/ML IJ SOLN"
-    - "FENTANYL"
-    - "fentaNYL"
-    - "fentaNYL (PF) 50 MCG/1 ML 2 ML INJ"
-    - "fentaNYL (PF) 50 MCG/1 ML 2 ML SYR"
-    - "fentaNYL 1000 MCG IN 100 ML NS"
-    - "fentaNYL 2000 mcg in D5W 100 mL INFUSION Final Conc = 20 mcg/mL"
-    - "FENTANYL 2000 MCG/100 ML NS"
-    - "FENTANYL 25 MCG/ML IV SOLN"
-    - "FENTANYL CITRATE"
-    - "fentaNYL citrate (PF)"
-    - "FENTANYL CITRATE (PF) 50 MCG/ML INJ SOLN"
-    - "FENTANYL CITRATE 0.05 MG/ML IJ SOLN"
-    - "FENTANYL CITRATE 0.05 MG/ML INJ SOLN (RANGE) PRN"
-    - "fentaNYL CITRATE INJ"
-    - "fentaNYL inj 25 mcg"
-    - "fentaNYL inj 50 mcg"
-    - "FENTANYL STANDARD INFUSION 10 MCG/ML PREMIX"
-    - "SUBLIMAZE"
-  haloperidol:
-    - "1 ML  -  HALOPERIDOL LACTATE 5 MG/ML IJ SOLN"
-    - "HALDOL"
-    - "Haldol"
-    - "HALOPERIDOL"
-    - "HALOPERIDOL 5 MG/1 ML 1 ML INJ"
-    - "HALOPERIDOL LACTATE"
-    - "haloperidol lactate"
-    - "HALOPERIDOL LACTATE INJ"
-  hydrocortisone:
-    - "hydroCORTisone  (PF) 100 MG INJ"
-    - "HYDROCORTISONE NA SUCCINATE PF 100 MG IJ SOLR"
-    - "HYDROCORTISONE SOD SUCCINATE"
-    - "HYDROCORTISONE SOD SUCCINATE 100 MG IJ SOLR"
-  hydromorphone:
-    - "1 ML  -  HYDROMORPHONE HCL 1 MG/ML IJ SOLN"
-    - "1 ML  : HYDROMORPHONE HCL PF 2 MG/ML IJ SOLN"
-    - "1 ML : HYDROMORPHONE HCL PF 1 MG/ML IJ SOLN"
-    - "1 ml : hydromorphone hcl pf 1 mg/ml ij soln"
-    - "1 ML CRTRDG-NDL : HYDROMORPHONE HCL PF 1 MG/ML IJ SOLN"
-    - "DILAUDID"
-    - "Dilaudid"
-    - "DILAUDID 1MG/ML"
-    - "HYDROMORPHONE"
-    - "HYDROmorphone"
-    - "HYDROmorphone (DILAUDID) 1 MG/ML inj 0.5 mg"
-    - "HYDROMORPHONE (PF)"
-    - "HYDROMORPHONE (PF)  1 MG/ML INJ SYRINGE"
-    - "HYDROmorphone 1 MG/1 ML SYR"
-    - "HYDROMORPHONE HCL"
-    - "HYDROMORPHONE HCL PF INJ SOLN (RANGE) PRN"
-    - "HYDROMORPHONE INJ"
-  levofloxacin:
-    - "150 ML : LEVOFLOXACIN IN D5W 750 MG/150ML IV SOLN"
-    - "150 ML FLEX CONT : LEVOFLOXACIN IN D5W 5 MG/ML IV SOLN"
-    - "LEVAQUIN"
-    - "Levaquin"
-    - "LEVOFLOXACIN"
-    - "LEVOFLOXACIN 500 MG PO TABS"
-    - "LEVOFLOXACIN 500mg in D5W 100mL RT"
-    - "LEVOFLOXACIN 750 mg in D5W 150mL"
-    - "LEVOFLOXACIN 750 MG PO TABS"
-    - "LEVOFLOXACIN IN D5W 500 MG/100ML IV SOLN"
-    - "LEVOFLOXACIN IN D5W 750 MG/150ML IV SOLN"
-  lorazepam:
-    - "1 ML  -  LORAZEPAM 2 MG/ML IJ SOLN"
-    - "1 ml crtrdg-ndl : lorazepam 2 mg/ml ij soln"
-    - "1 ML VIAL : LORAZEPAM 2 MG/ML IJ SOLN"
-    - "1 ML VIAL: LORAZEPAM 2 MG/ML IJ SOLN"
-    - "ATIVAN"
-    - "Ativan"
-    - "LORAZEPAM"
-    - "LORazepam"
-    - "LORazepam (ATIVAN) inj 1 mg"
-    - "LORAZEPAM 0.5 MG PO TABS"
-    - "LORazepam 0.5 MG TAB"
-    - "LORAZEPAM 1 MG PO TABS"
-    - "LORazepam 1 MG TAB"
-    - "LORazepam 2 MG/1 ML 1 ML INJ"
-    - "LORazepam 2 MG/1 ML 1 ML SYR"
-    - "LORAZEPAM 2 MG/ML IJ SOLN"
-    - "LORAZEPAM 2 MG/ML INJ SOLN"
-    - "LORAZEPAM 2 MG/ML INJECTION SOLUTION"
-    - "LORAZEPAM INJ"
-    - "LORazepam INJ"
-  meropenem:
-    - "meropenem"
-    - "MEROPENEM 1 G IV SOLR"
-    - "MEROPENEM 500 MG IV SOLR"
-    - "MERREM"
-  methylprednisolone:
-    - "MEDROL"
-    - "METHYLPREDNISOLONE"
-    - "methylPREDNISolone"
-    - "methylPREDNISolone 125 MG INJ"
-    - "methylPREDNISolone 40 MG INJ"
-    - "methylPREDNISolone sod suc(PF)"
-    - "METHYLPREDNISOLONE SOD SUCC"
-    - "METHYLPREDNISOLONE SODIUM SUCC 125 MG IJ SOLR"
-    - "METHYLPREDNISOLONE SODIUM SUCC 40 MG IJ SOLR"
-    - "SOLU-MEDROL"
-    - "Solu-MEDROL (PF)"
-    - "SoluMedrol"
-  metronidazole:
-    - "100 ML  -  METRONIDAZOLE IN NACL 5-0.79 MG/ML-% IV SOLN"
-    - "FLAGYL"
-    - "Flagyl"
-    - "metroNIDAZOLE"
-    - "metroNIDAZOLE 500 MG in 100ML RTU-PB"
-    - "METRONIDAZOLE 500 MG PO TABS"
-    - "METRONIDAZOLE 500 MG/100 ML"
-  midazolam:
-    - "2 ML VIAL : MIDAZOLAM HCL 1 MG/ML IJ SOLN"
-    - "2 ML VIAL : MIDAZOLAM HCL 2 MG/2ML IJ SOLN"
-    - "2 ML VIAL: MIDAZOLAM HCL 2 MG/2ML IJ SOLN"
-    - "5 ML VIAL : MIDAZOLAM HCL 1 MG/ML IJ SOLN"
-    - "MIDAZOLAM"
-    - "Midazolam"
-    - "midazolam"
-    - "MIDAZOLAM (PF) 1 MG/1 ML 2 ML INJ"
-    - "midazolam (VERSED) 2 MG/2ML inj 1 mg"
-    - "midazolam (VERSED) 2 MG/2ML inj 2 mg"
-    - "MIDAZOLAM 1 MG/1 ML 2ML MDV INJ"
-    - "MIDAZOLAM 1 MG/ML INJ SOLN"
-    - "MIDAZOLAM 100 MG in 100 ML NS"
-    - "MIDAZOLAM 100 MG/100 ML NS"
-    - "MIDAZOLAM HCL"
-    - "MIDAZOLAM HCL 2 MG/2ML IJ SOLN"
-    - "MIDAZOLAM HCL 2 MG/2ML INJ SOLN (RANGE) PRN"
-    - "MIDAZOLAM INJ"
-    - "VERSED"
-    - "Versed"
-  morphine:
-    - "1 ML CRTRDG-NDL : MORPHINE SULFATE (PF) 2 MG/ML IV SOLN"
-    - "1 ML CRTRDG-NDL : MORPHINE SULFATE 2 MG/ML IJ SOLN"
-    - "1 ML SYRINGE : MORPHINE SULFATE (PF) 4 MG/ML IV SOLN"
-    - "1 ML VIAL : MORPHINE 5 MG/ML INJ SOLN"
-    - "MORPHINE"
-    - "morPHINe"
-    - "morphine"
-    - "MORPHINE 10 MG/1 ML 1 ML SYR"
-    - "MORPHINE 10 MG/ML INJECTION : 1 ML INJECTION"
-    - "MORPHINE 2 MG/1 ML 1 ML SYR"
-    - "MORPHINE 2 MG/ML SYRINGE : 1 ML SYRINGE"
-    - "MORPHINE 2MG/ML"
-    - "MORPHINE 4 MG/1 ML 1 ML SYR"
-    - "MORPHINE 4 MG/ML SYRINGE : 1 ML SYRINGE"
-    - "MORPHINE 5 MG/ML INJECTION : 1 ML VIAL"
-    - "MORPHINE INJ"
-    - "MORPHINE INJECTION ORDERABLE"
-    - "MORPHINE SULFATE"
-    - "MORPHINE SULFATE (PF) 2 MG/ML IV SOLN"
-    - "MORPHINE SULFATE (PF) 4 MG/ML IV SOLN"
-    - "morphine sulfate (pf) inj 2 mg"
-    - "MORPHINE SULFATE 2 MG/ML IJ SOLN"
-    - "morphine sulfate 2 mg/ml ij/iv soln"
-    - "MORPHINE VARIABLE DOSE 2-4MG"
-  nafcillin:
-    - "nafcillin"
-  nystatin:
-    - "NYSTATIN"
-  oxycodone:
-    - "acetaminophen-oxyCODONE 325 mg-5 mg oral tablet"
-    - "OXYCODONE"
-    - "oxyCODONE"
-    - "OXYCODONE   5 MG ORAL TAB"
-    - "oxyCODONE (OXY IR) cap-tab 10 mg"
-    - "oxyCODONE (OXY IR) cap-tab 5 mg"
-    - "oxyCODONE 5 MG TAB"
-    - "OXYCODONE HCL 5 MG PO TABS"
-    - "OXYCODONE HCL 5 MG PO TABS (RANGE) PRN"
-    - "OXYCODONE IR"
-    - "OXYCODONE-ACETAMIN 5-325 MG"
-    - "oxyCODONE-acetaminophen"
-    - "OXYCODONE-ACETAMINOPHEN 5-325 MG PO TABS"
-    - "oxycodone-acetaminophen 5-325 mg po tabs"
-    - "OXYCODONE/APAP 5MG/325MG"
-    - "PERCOCET"
-    - "PERCOCET 5/325 TAB"
-    - "PERCOCET 5MG/325MG"
-    - "ROXICODONE"
-  piperacillin_tazobactam:
-    - "PIPERACILLIN SOD-TAZOBACTAM SO 3-0.375 G IV SOLR"
-    - "piperacillin-tazobactam"
-    - "PIPERACILLIN-TAZOBACTAM 3.375 G IVPB"
-    - "PIPERACILLIN-TAZOBACTAM 3.375 G MINI-BAG PLUS"
-    - "PIPERACILLIN/TAZOBACTAM"
-    - "PIPERACILLIN/TAZOBACTAM SOD 3.375 GM  VIAL"
-    - "ZOSYN"
-    - "ZOSYN 3.375 GRAM in NS 100 mL IVPB"
-    - "ZOSYN 3.375 GRAM INJ"
-  prednisone:
-    - "DELTASONE"
-    - "PREDNISONE"
-    - "predniSONE"
-    - "PREDNISONE 10 MG PO TABS"
-    - "PREDNISONE 20 MG PO TABS"
-    - "predniSONE 20 MG TAB"
-    - "PREDNISONE 20 MG TABLET"
-    - "PREDNISONE 5 MG PO TABS"
-    - "PREDNISONE 50 MG PO TABS"
-  promethazine:
-    - "1 ML : PROMETHAZINE 25 MG/ML INJ SOLN"
-    - "PHENERGAN"
-    - "PROMETHAZINE 25 MG/1 ML 1ML SDV INJ"
-    - "PROMETHAZINE HCL"
-    - "PROMETHAZINE HCL 25 MG/ML IJ SOLN"
-  propofol:
-    - "100 ML  -  PROPOFOL 10 MG/ML IV EMUL"
-    - "100 ML VIAL : PROPOFOL 10 MG/ML IV EMUL"
-    - "DIPRIVAN"
-    - "PROPOFOL"
-    - "Propofol"
-    - "propofol"
-    - "propofol 1% inj"
-    - "PROPOFOL 10 MG/1 ML 100ML SDV INJ"
-    - "PROPOFOL 10 MG/ML"
-    - "Propofol 10 MG/ML Inj 10 MG/ML VIAL"
-    - "PROPOFOL 10 MG/ML IV EMUL"
-    - "PROPOFOL 1000 MG/100 ML"
-    - "PROPOFOL 1000 MG/100 ML (PMX)"
-    - "PROPOFOL INFUSION 10 MG/ML"
-    - "PROPOFOL IV EMULSION"
-    - "PROPOFOL IV EMULSION 1,000 MG/100 ML VIAL"
-    - "PROPOFOL IV EMULSION 10 MG/ML VIAL"
-  quetiapine:
-    - "QUEtiapine"
-    - "QUETIAPINE FUMARATE 25 MG PO TABS"
-    - "SEROQUEL"
-  rocuronium:
-    - "ROCURONIUM"
-    - "rocuronium"
-    - "ROCURONIUM BROMIDE"
-  succinylcholine:
-    - "succinylcholine"
-  vancomycin:
-    - "VANCOCIN"
-    - "VANCOMYCIN"
-    - "vancomycin"
-    - "VANCOMYCIN 1 G MINI-BAG PLUS (VIAL MATE)"
-    - "VANCOMYCIN 1 G/200 ML D5W"
-    - "VANCOmycin 1 GM in NS 250 mL IVPB"
-    - "VANCOMYCIN 1,000 MG IV SOLUTION : 1 EACH VIAL"
-    - "VANCOMYCIN 1.25 G/250 ML NS"
-    - "VANCOMYCIN 1.25 GM IN NS 250 ML IVPB (REPACKAGE)"
-    - "VANCOmycin 1.25 GM in NS 500ML IVPB"
-    - "VANCOMYCIN 1.5 G/500 ML NS"
-    - "VANCOMYCIN 1.5 GM IN NS 250 ML IVPB (REPACKAGE)"
-    - "VANCOmycin 1.5 GM in NS 500ML IVPB"
-    - "VANCOmycin 750 MG in NS 250 mL IVPB"
-    - "VANCOMYCIN HCL"
-    - "VANCOMYCIN HCL 1 GM VIAL"
-    - "VANCOMYCIN HCL 10 G IV SOLR"
-    - "VANCOMYCIN HCL 1000 MG IV SOLR"
-    - "vancomycin hcl 1000 mg iv solr"
-    - "VANCOMYCIN HCL IN DEXTROSE 1 GM/200ML IV SOLN"
-    - "vancomycin in D5W (VANCOCIN) ivpb 1 g"
-    - "VANCOMYCIN INJ 1,000 MG VIAL."
+# drugname -> med_category (MI-4). The name is compared in lower case, with runs of spaces made one. A
+# pattern is a regular expression found anywhere in it, so "ativan" matches "LORazepam (ATIVAN) inj 1 mg".
+# In patterns, \b marks the start or end of a word and ? makes the character before it optional;
+# patterns that contain a backslash are written in single quotes, which keep it as written. A name
+# matching the patterns of two categories is a combination product and gives one row per component
+# (MI-11); it must be listed under `combinations`. eICU suppressed drug names used fewer than 1,000
+# times, so the named vocabulary is fixed: on eICU v2.0 these patterns give each of the 1,411 distinct
+# drug names the categories it had in the reviewed name lists they replaced.
+drug_patterns:
+  # Percocet (oxycodone/APAP) and Norco (hydrocodone/APAP) are combination products (MI-11).
+  acetaminophen: ["acetamin", '\bapap\b', "tylenol", "percocet", '\bnorco\b']
+  alteplase: ["alteplase"]
+  azithromycin: ["azithromycin"]
+  cefazolin: ["cefazolin", "ancef"]
+  cefepime: ["cefepime"]
+  ceftriaxone: ["ceftriaxone", "rocephin"]
+  ciprofloxacin: ["ciprofloxacin"]
+  cisatracurium: ["cisatracurium"]
+  clindamycin: ["clindamycin"]
+  dexamethasone: ["dexamethasone", "decadron"]
+  diazepam: ['\bdiazepam', "valium"]
+  diphenhydramine: ["diphenhydramine", "benadryl"]
+  etomidate: ["etomidate"]
+  fentanyl: ["fentanyl", "sublimaze"]
+  haloperidol: ["haloperidol", "haldol"]
+  hydrocortisone: ["hydrocortisone"]
+  hydromorphone: ["hydromorphone", "dilaudid"]
+  levofloxacin: ["levofloxacin", "levaquin"]
+  lorazepam: ["lorazepam", "ativan"]
+  meropenem: ["meropenem", "merrem"]
+  methylprednisolone: ["methylprednisolone", "solu-?medrol", '\bmedrol']
+  metronidazole: ["metronidazole", "flagyl"]
+  midazolam: ["midazolam", "versed"]
+  morphine: ['\bmorphine']
+  nafcillin: ["nafcillin"]
+  nystatin: ["nystatin"]
+  # Percocet is also listed under acetaminophen: one row per component (MI-11).
+  oxycodone: ["oxycodone", "roxicodone", "percocet"]
+  piperacillin_tazobactam: ["piperacillin", "zosyn"]
+  prednisone: ['\bprednisone', "deltasone"]
+  promethazine: ["promethazine", "phenergan"]
+  propofol: ["propofol", "diprivan"]
+  quetiapine: ["quetiapine", "seroquel"]
+  rocuronium: ["rocuronium"]
+  succinylcholine: ["succinylcholine"]
+  vancomycin: ["vancomycin", "vancocin"]
 
-# Names that match a CLIF drug but are not doses of it (MI-4).
-excluded_drug_names:
-  - "VANCOMYCIN CONSULT TO PHARMACY" # a pharmacy dosing consult, not a dose (2,056 rows)
+# Names that match a drug's patterns but are not doses of it are excluded (MI-4).
+excluded_drug_patterns:
+  - "consult" # "VANCOMYCIN CONSULT TO PHARMACY": a pharmacy dosing consult, not a dose (2,056 rows)
 
 # drughiclseqno -> med_category, used only for rows whose drugname is null (MI-5). Accepted codes: the
 # category most often named for the code is named at >= 2 hospitals and by >= 90% of the hospitals that
@@ -701,31 +370,31 @@ hicl_other_tables:
   valproate: [1882, 1883, 1884]
   voriconazole: [23720]
 
-# Combination products (MI-11): mg of each component per tablet, from the strengths in the name.
+# Combination products (MI-11), by drug name as compared above: mg of each component per tablet, from
+# the strengths in the name.
 # A dose of n tablets becomes n x strength mg on each component row. Any other dose of a combination
 # product (other units, ranges, names without strengths, nameless combination codes) is null.
 combinations:
   tablet_units: [tab]
   strengths:
-    "ACETAMIN/HYDROCODON 325MG/5MG": { acetaminophen: 325 }
-    "acetaminophen-oxyCODONE 325 mg-5 mg oral tablet": { acetaminophen: 325, oxycodone: 5 }
-    "HYDROCODONE 5 MG-ACETAMINOPHEN 325 MG TABLET": { acetaminophen: 325 }
-    "HYDROCODONE-ACETAMINOPHEN 10-325 MG PO TABS": { acetaminophen: 325 }
-    "HYDROCODONE-ACETAMINOPHEN 5-325 MG PO TABS": { acetaminophen: 325 }
-    "HYDROCODONE/APAP 5MG/325MG": { acetaminophen: 325 }
-    "Norco 5 mg-325 mg": { acetaminophen: 325 }
-    "NORCO 5/325 TAB": { acetaminophen: 325 }
-    "OXYCODONE-ACETAMIN 5-325 MG": { acetaminophen: 325, oxycodone: 5 }
-    "OXYCODONE-ACETAMINOPHEN 5-325 MG PO TABS": { acetaminophen: 325, oxycodone: 5 }
+    "acetamin/hydrocodon 325mg/5mg": { acetaminophen: 325 }
+    "acetaminophen-oxycodone 325 mg-5 mg oral tablet": { acetaminophen: 325, oxycodone: 5 }
+    "hydrocodone 5 mg-acetaminophen 325 mg tablet": { acetaminophen: 325 }
+    "hydrocodone-acetaminophen 10-325 mg po tabs": { acetaminophen: 325 }
+    "hydrocodone-acetaminophen 5-325 mg po tabs": { acetaminophen: 325 }
+    "hydrocodone/apap 5mg/325mg": { acetaminophen: 325 }
+    "norco 5 mg-325 mg": { acetaminophen: 325 }
+    "norco 5/325 tab": { acetaminophen: 325 }
+    "oxycodone-acetamin 5-325 mg": { acetaminophen: 325, oxycodone: 5 }
     "oxycodone-acetaminophen 5-325 mg po tabs": { acetaminophen: 325, oxycodone: 5 }
-    "OXYCODONE/APAP 5MG/325MG": { acetaminophen: 325, oxycodone: 5 }
-    "PERCOCET 5/325 TAB": { acetaminophen: 325, oxycodone: 5 }
-    "PERCOCET 5MG/325MG": { acetaminophen: 325, oxycodone: 5 }
+    "oxycodone/apap 5mg/325mg": { acetaminophen: 325, oxycodone: 5 }
+    "percocet 5/325 tab": { acetaminophen: 325, oxycodone: 5 }
+    "percocet 5mg/325mg": { acetaminophen: 325, oxycodone: 5 }
   no_strength_names:
-    - "HYDROcodone-acetaminophen"
-    - "NORCO"
-    - "PERCOCET"
-    - "oxyCODONE-acetaminophen"
+    - "hydrocodone-acetaminophen"
+    - "norco"
+    - "oxycodone-acetaminophen"
+    - "percocet"
   hicl: [345, 366, 418, 1713, 1717, 1730, 1741, 1807, 1854, 1855, 22880] # nameless combination products: hydrocodone/APAP, oxycodone/APAP, promethazine/codeine, promethazine/dextromethorphan, promethazine/phenylephrine, butalbital/APAP/caffeine/codeine, APAP/codeine, aspirin/APAP/caffeine, butalbital/APAP/caffeine, APAP/caffeine, tramadol/APAP
 
 # Orders that belong to medication_admin_continuous and are excluded here (MI-9): a rate dose unit
@@ -748,19 +417,19 @@ continuous:
     - "pre-proc continuous" # 2
     - "prn-titrate" # 1
   drug_names:
-    - "100 ML  -  PROPOFOL 10 MG/ML IV EMUL"
-    - "100 ML VIAL : PROPOFOL 10 MG/ML IV EMUL"
-    - "FENTANYL 2000 MCG/100 ML NS"
-    - "FENTANYL STANDARD INFUSION 10 MCG/ML PREMIX"
-    - "MIDAZOLAM 100 MG in 100 ML NS"
-    - "MIDAZOLAM 100 MG/100 ML NS"
-    - "PROPOFOL 10 MG/1 ML 100ML SDV INJ"
-    - "PROPOFOL 1000 MG/100 ML"
-    - "PROPOFOL 1000 MG/100 ML (PMX)"
-    - "PROPOFOL INFUSION 10 MG/ML"
-    - "PROPOFOL IV EMULSION 1,000 MG/100 ML VIAL"
-    - "fentaNYL 1000 MCG IN 100 ML NS"
-    - "fentaNYL 2000 mcg in D5W 100 mL INFUSION Final Conc = 20 mcg/mL"
+    - "100 ml - propofol 10 mg/ml iv emul"
+    - "100 ml vial : propofol 10 mg/ml iv emul"
+    - "fentanyl 1000 mcg in 100 ml ns"
+    - "fentanyl 2000 mcg in d5w 100 ml infusion final conc = 20 mcg/ml"
+    - "fentanyl 2000 mcg/100 ml ns"
+    - "fentanyl standard infusion 10 mcg/ml premix"
+    - "midazolam 100 mg in 100 ml ns"
+    - "midazolam 100 mg/100 ml ns"
+    - "propofol 10 mg/1 ml 100ml sdv inj"
+    - "propofol 1000 mg/100 ml (pmx)"
+    - "propofol 1000 mg/100 ml"
+    - "propofol infusion 10 mg/ml"
+    - "propofol iv emulsion 1,000 mg/100 ml vial"
   hicl: [6342, 22724, 24523] # nameless rows; named rows are infusion bags (6342: morphine in D5W)
   # A dose above clifpy's maximum intermittent dose (outlier_config.yaml, "upper bound" for a bolus) is an
   # infusion supply: a bag, vial or PCA syringe, not a bolus. A dose in mcg, mg or g is converted to the
