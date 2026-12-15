@@ -1,13 +1,23 @@
 """CLIF medication_admin_continuous from the rates charted on eICU's infusion flowsheet (infusionDrug).
 
-drugname -> med_category by exact name lists; med_dose_unit from the trailing parentheses of
+drugname -> med_category by the patterns in the YAML; med_dose_unit from the trailing parentheses of
 drugname; med_dose from drugrate. See mappings/medication_admin_continuous.yaml and DECISIONS.md
 MC-1 ... MC-21.
 """
 
+import re
+from typing import NamedTuple
+
 import polars as pl
 
 from clif_etl.conform import load_schema
+from clif_etl.name_patterns import (
+    collapse,
+    compile_groups,
+    compile_patterns,
+    first_group_match,
+    first_match,
+)
 from clif_etl.timeline import offset_to_dttm
 from clif_etl.transformers.base import BaseTransformer
 
@@ -21,6 +31,40 @@ KEY = [
     "med_category",
     "mar_action_category",
 ]  # clifpy's composite key
+TOP_KEYS = {"dose_units", "off_rates", "exceptions", "exclude", "medications", "fluids"}
+# MC-3: a base fluid is classified by the components its name mentions, not by category patterns.
+FLUID_COMPONENTS = (
+    "dextrose",
+    "sodium_chloride",
+    "lactated_ringers_solution",
+    "plasma_lyte",
+)
+DEXTROSE_BY_STRENGTH = {"5": "dextrose_5_water", "10": "dextrose_10_water"}
+DEXTROSE_OTHER = "dextrose_other"  # any other strength, or dextrose with another fluid
+FLUID_CATEGORIES = {
+    *FLUID_COMPONENTS[1:],
+    *DEXTROSE_BY_STRENGTH.values(),
+    DEXTROSE_OTHER,
+}
+
+
+def base_name(drugname: str) -> str:
+    """MC-2: a drugname as the patterns see it: without the trailing "(unit)", in lower case, spaces collapsed."""
+    return collapse(re.sub(UNIT_IN_NAME, "", drugname))
+
+
+class Match(NamedTuple):
+    """How a drugname was classified (MC-2).
+
+    `category` is None if the name is not mapped. `step` is the step that decided: exception, exclude,
+    medication, fluid or unmatched. `rules` are the (YAML section, pattern) pairs that decided, e.g.
+    ("exclude.bolus", "bolus") or ("medications.heparin", "heparin"); for an exception the pattern is
+    the name itself. An unmatched name lists the fluid components it mentions, if any.
+    """
+
+    category: str | None
+    step: str
+    rules: tuple[tuple[str, str], ...] = ()
 
 
 def _strings(value) -> bool:
@@ -42,7 +86,7 @@ class MedicationAdminContinuousTransformer(BaseTransformer):
     def __init__(self, config):
         super().__init__(config)
         m = self.mapping
-        self.require_keys(m, {"dose_units", "off_rates", "medications"})
+        self.require_keys(m, TOP_KEYS)
         if not (
             isinstance(m["dose_units"], dict)
             and _strings([*m["dose_units"], *m["dose_units"].values()])
@@ -58,9 +102,12 @@ class MedicationAdminContinuousTransformer(BaseTransformer):
         ]
         groups = schema["med_category_to_group_mapping"]
         dose_units = set(m["dose_units"].values())
-        where: dict[str, str] = {}
+        self.patterns = {}
         for cat, spec in m["medications"].items():
-            self.require_keys(spec, {"group", "units", "names"}, f"medications.{cat}")
+            where = f"{self.name}.yaml medications.{cat}"
+            self.require_keys(
+                spec, {"group", "units", "patterns"}, f"medications.{cat}"
+            )
             if cat not in categories or cat not in groups:
                 raise ValueError(
                     f"{self.name}.yaml: {cat!r} is not a CLIF 2.1 med_category"
@@ -68,32 +115,137 @@ class MedicationAdminContinuousTransformer(BaseTransformer):
             allowed = groups[cat] if isinstance(groups[cat], list) else [groups[cat]]
             if spec["group"] not in allowed:  # MC-16: the schema fixes the group
                 raise ValueError(
-                    f"{self.name}.yaml medications.{cat}: group {spec['group']!r}, "
-                    f"but CLIF 2.1 says {groups[cat]!r}"
+                    f"{where}: group {spec['group']!r}, but CLIF 2.1 says {groups[cat]!r}"
                 )
-            if not (_strings(spec["units"]) and _strings(spec["names"])):
-                raise ValueError(
-                    f"{self.name}.yaml medications.{cat}: units and names must be lists of texts"
-                )
+            if not _strings(spec["units"]):
+                raise ValueError(f"{where}: units must be a list of texts")
             if set(spec["units"]) - dose_units:
                 raise ValueError(
-                    f"{self.name}.yaml medications.{cat}: units not in dose_units: "
+                    f"{where}: units not in dose_units: "
                     f"{sorted(set(spec['units']) - dose_units)}"
                 )
-            for drugname in spec["names"]:  # MC-2: each name under exactly one category
-                if drugname in where:
-                    raise ValueError(
-                        f"{self.name}.yaml: {drugname!r} is listed under {where[drugname]} and {cat}"
+            # MC-3: base fluids come from `fluids`, every other category from its own patterns
+            fluid = cat in FLUID_CATEGORIES
+            patterns = compile_patterns(spec["patterns"], where, allow_empty=fluid)
+            if fluid and patterns:
+                raise ValueError(
+                    f"{where}: a base fluid is matched by `fluids`, not by patterns"
+                )
+            if not fluid:
+                self.patterns[cat] = patterns
+        missing = FLUID_CATEGORIES - set(m["medications"])
+        if missing:
+            raise ValueError(
+                f"{self.name}.yaml medications: base fluid categories missing: {sorted(missing)}"
+            )
+        exceptions = m["exceptions"]
+        if not (isinstance(exceptions, dict) and _strings(list(exceptions))):
+            raise ValueError(
+                f"{self.name}.yaml exceptions: must map names to categories"
+            )
+        for name, cat in exceptions.items():
+            if name != collapse(name):
+                raise ValueError(
+                    f"{self.name}.yaml exceptions: {name!r} must be in lower case, spaces collapsed"
+                )
+            if cat is not None and cat not in m["medications"]:
+                raise ValueError(
+                    f"{self.name}.yaml exceptions: {name!r} maps to {cat!r}, which is not under medications"
+                )
+        self.exclude = compile_groups(m["exclude"], f"{self.name}.yaml exclude")
+        fluids = m["fluids"]
+        self.require_keys(
+            fluids, {"components", "dextrose_strength", "exclude"}, "fluids"
+        )
+        self.require_keys(
+            fluids["components"], set(FLUID_COMPONENTS), "fluids.components"
+        )
+        self.components = {
+            c: compile_patterns(
+                fluids["components"][c], f"{self.name}.yaml fluids.components.{c}"
+            )
+            for c in FLUID_COMPONENTS
+        }
+        self.strength = compile_patterns(
+            fluids["dextrose_strength"], f"{self.name}.yaml fluids.dextrose_strength"
+        )
+        for p, rx in self.strength:
+            if rx.groups != 1:
+                raise ValueError(
+                    f"{self.name}.yaml fluids.dextrose_strength: {p!r} must capture the strength in one group"
+                )
+        self.fluid_exclude = compile_groups(
+            fluids["exclude"], f"{self.name}.yaml fluids.exclude"
+        )
+
+    def classify(self, drugname: str) -> Match:
+        """MC-2, MC-3: the YAML's steps, in order; the first that applies decides."""
+        name = base_name(drugname)
+        if name in self.mapping["exceptions"]:  # 1. names decided one by one
+            return Match(
+                self.mapping["exceptions"][name], "exception", (("exceptions", name),)
+            )
+        hit = first_group_match(self.exclude, name)  # 2. excluded by pattern
+        if hit:
+            reason, p = hit
+            return Match(None, "exclude", ((f"exclude.{reason}", p),))
+        found = {}  # 3. the categories whose patterns match
+        for cat, patterns in self.patterns.items():
+            p = first_match(patterns, name)
+            if p is not None:
+                found[cat] = p
+        if len(found) > 1:
+            raise ValueError(
+                f"{self.name}.yaml: {drugname!r} matches the patterns of several categories {found}; "
+                "list it under exceptions or narrow a pattern"
+            )
+        if found:
+            ((cat, p),) = found.items()
+            return Match(cat, "medication", ((f"medications.{cat}", p),))
+        return self._fluid(name)  # 4. base fluids
+
+    def _fluid(self, name: str) -> Match:
+        """MC-3: a name that mentions no medication is classified by the fluids it mentions."""
+        hit = first_group_match(self.fluid_exclude, name)
+        if hit:
+            reason, p = hit
+            return Match(None, "exclude", ((f"fluids.exclude.{reason}", p),))
+        parts = {}
+        for component, patterns in self.components.items():
+            p = first_match(patterns, name)
+            if p is not None:
+                parts[component] = p
+        rules = tuple((f"fluids.components.{c}", p) for c, p in parts.items())
+        if "dextrose" in parts:
+            if len(parts) > 1:
+                return Match(DEXTROSE_OTHER, "fluid", rules)
+            for p, rx in self.strength:
+                found = rx.search(name)
+                if found:
+                    category = DEXTROSE_BY_STRENGTH.get(found.group(1), DEXTROSE_OTHER)
+                    return Match(
+                        category, "fluid", (*rules, ("fluids.dextrose_strength", p))
                     )
-                where[drugname] = cat
+            return Match(None, "unmatched", rules)  # dextrose of no stated strength
+        if len(parts) == 1:
+            return Match(next(iter(parts)), "fluid", rules)
+        # no fluid, or more than one besides dextrose
+        return Match(None, "unmatched", rules)
 
     def transform(self) -> pl.LazyFrame:
         m = self.mapping
         meds = m["medications"]
-        names = _frame(
-            [(n, c, s["group"]) for c, s in meds.items() for n in s["names"]],
-            ["drugname", "med_category", "med_group"],
+        drugnames = (
+            self.scan("infusionDrug")
+            .select(pl.col("drugname").drop_nulls().unique())
+            .collect()["drugname"]
         )
+        rows = []
+        for drugname in sorted(drugnames):  # MC-2: each distinct name once
+            cat = self.classify(drugname).category
+            if cat is not None:
+                rows.append((drugname, cat, meds[cat]["group"]))
+        names = _frame(rows, ["drugname", "med_category", "med_group"])
         units = _frame(list(m["dose_units"].items()), ["_unit", "med_dose_unit"])
         accepted = _frame(
             [(c, u) for c, s in meds.items() for u in s["units"]],
@@ -106,7 +258,7 @@ class MedicationAdminContinuousTransformer(BaseTransformer):
             .select(STAY, "infusionoffset", "drugname", "drugrate")
             .join(
                 names, on="drugname", how="inner"
-            )  # MC-2 ... MC-5, MC-18: listed names only
+            )  # MC-2 ... MC-5, MC-18: classified names only
             .with_columns(
                 pl.col("drugname")
                 .str.extract(UNIT_IN_NAME)

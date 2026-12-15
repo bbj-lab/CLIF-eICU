@@ -636,36 +636,60 @@ running infusions, with a charted rate in each row. _Rejected:_
   care-plan flags (91,161 vasopressor rows), which record no rate;
 - `nurseCharting`, which has no drug or rate labels.
 
-**MC-2 Exact name lists (Approved, 2026-12-02, including publishing the names).**
-Each of 2,865 drugnames is listed under its CLIF category in
-`mappings/medication_admin_continuous.yaml`, and any other name is excluded. All
-3,961 distinct drugnames were classified.
+**MC-2 Name patterns (Approved, 2026-12-02, including publishing the names;
+amended 2026-12-14 at the owner's request: patterns at run time).** Each distinct
+drugname is classified once per run by the rules in
+`mappings/medication_admin_continuous.yaml`. The name is compared in lower case,
+with whitespace collapsed and the trailing "(unit)" removed, and the first step
+that applies decides:
+
+1. `exceptions`: 18 names with their category, or null for excluded, e.g. "fent
+   epi" is epidural fentanyl, not epinephrine;
+2. `exclude`: 19 patterns for boluses, neuraxial infusions and lines that are not
+   systemic IV infusions (MC-4, MC-18);
+3. `medications`: 152 patterns for 54 categories, and a name must match the
+   patterns of one category only;
+4. `fluids`: base fluids by composition (MC-3), with 30 component, 3 strength and
+   32 exclusion patterns.
+
+Any other name is excluded.
 
 - Brand names and misspellings map to the generic, e.g. Levophed → norepinephrine
   and Precedex → dexmedetomidine.
 - Names saying oxytocin map to `oxytocin` and names saying Pitocin to `pitocin`,
   because CLIF 2.1 keeps both categories, with different groups.
-- The lists were generated from audited patterns and reviewed by hand. An
-  override list covers the names the patterns get wrong, e.g. "fent epi" is
-  epidural fentanyl, not epinephrine.
-- The review found no bolus name listed and no epinephrine/norepinephrine or
-  vasopressin/desmopressin confusion. All 60 excluded names that contain a CLIF
-  drug word (1,668 rows) are rightly excluded, e.g. epidural mixtures,
-  arterial-line heparin and fenoldopam.
+- Until 2026-12-14 the YAML listed 2,865 names, generated from audited patterns
+  and reviewed by hand. The rules that replace them were reduced from those
+  patterns: a pattern was kept only if dropping it changed a name's category. On
+  eICU v2.0 they give each of the 3,961 distinct drugnames the category it had in
+  the lists, and the table they produce is byte-identical.
+- The review of the lists found no bolus name listed and no
+  epinephrine/norepinephrine or vasopressin/desmopressin confusion. All 60
+  excluded names that contain a CLIF drug word (1,668 rows) are rightly excluded,
+  e.g. epidural mixtures, arterial-line heparin and fenoldopam.
 
-The transformer raises on a name listed twice, an unknown key, a category outside
-CLIF 2.1, a group other than the schema's, or a unit not in `dose_units`.
+The transformer raises on an unknown key, a category outside CLIF 2.1, a group
+other than the schema's, a unit not in `dose_units`, a pattern that is not a
+lower-case regular expression, or a name that matches the patterns of two
+categories.
 
 _Why:_ the transformer must not guess. A new or odd name is excluded instead of
-being given a category silently.
+being given a category silently, and a name that two categories claim stops the
+run until it is listed under `exceptions` or a pattern is narrowed. A clinician
+can review 254 rules instead of 2,865 names:
+`scripts/review_medication_mappings.py` writes a workbook with each rule, the
+names it decides and their row counts.
 
-_Publishing:_ the YAML puts 2,865 verbatim eICU product strings in the
-repository, e.g. "Propofol (Diprivan) 1000 mg 100 ml Premix (mcg/kg/min)".
-MIT-LCP's eicu-code also publishes exact drugnames. The one free-text name that
-contains a clinician's name is excluded and not listed.
+_Publishing:_ the YAML lists 18 eICU names verbatim, the exceptions, and
+otherwise patterns. MIT-LCP's eicu-code also publishes exact drugnames. The one
+free-text name that contains a clinician's name is excluded and not listed. The
+review workbook lists every name, so it withholds the text after a standalone
+"per" in all names, and it is for credentialed users only.
 
-_Rejected:_ matching patterns at run time; the earlier mapping's 99 base strings
-(MC-20).
+_Rejected:_ the earlier mapping's 99 base strings (MC-20). Exact name lists
+(2026-12-02 to 2026-12-14), adopted so that every mapped name was reviewed. The
+patterns reproduce the reviewed lists on every distinct name, and a reviewer
+checks 254 rules instead of 2,865 names.
 
 **MC-3 Base fluids (Approved, 2026-12-02, including hypertonic saline; names
 corrected 2026-12-08).** A name with no CLIF drug is classified by composition:
@@ -697,6 +721,12 @@ hospitalizations: 1,009 to `dextrose_other` and 29 to `sodium_bicarbonate`. In
 one hospitalization the table loses 7 rows net, because stop rows of two names
 now share a key (MC-14). A test checks that no dextrose-in-water name mentions
 saline, LR or bicarbonate.
+
+_Amended (2026-12-14):_ these rules now run on each name (MC-2). A dextrose name
+that also names saline, LR or Plasma-Lyte is always `dextrose_other`, and one
+that names bicarbonate matches the `sodium_bicarbonate` patterns first, so the
+test of the lists is replaced by tests of names such as "D5 1/2", "D5N",
+"D5LR20K" and "D5 w/ 150mEq".
 
 **MC-4 Only continuous systemic infusions of one drug (Adopted).** Excluded:
 
@@ -969,19 +999,28 @@ labs, vitals and MC-13. _Rejected:_
 - `drugorderoffset`;
 - moving times into the stay.
 
-**MI-4 Drugs identified by exact name (Adopted).** 330 drugnames are listed under
-35 CLIF categories. When a name is present it decides, even if the HICL code
-points elsewhere: 1,665 rows have a listed name and a code mapped to another
-category, and 3,400 rows have an unlisted name and a mapped code.
+**MI-4 Drugs identified by name patterns (Adopted; amended 2026-12-14 at the
+owner's request: patterns at run time).** A drugname, compared in lower case with
+whitespace collapsed, gets every category whose `drug_patterns` it matches: 62
+patterns for 35 categories. A name matching `excluded_drug_patterns` gets none. A
+name that matches two categories must be listed as a combination product (MI-11),
+or the transformer raises. When a name is present it decides, even if the HICL
+code points elsewhere: 1,665 rows have a mapped name and a code mapped to another
+category, and 3,400 rows have an unmapped name and a mapped code.
 
-- eICU suppressed names used fewer than 1,000 times, so the list covers every
-  recorded name of these drugs.
-- The names were found with patterns for each drug's generic and brand names
-  (e.g. `percocet`, `ativan`) and reviewed one by one. The transformer matches
-  exact strings only.
-- _Excluded:_ "VANCOMYCIN CONSULT TO PHARMACY" (2,056 rows), a dosing consult.
+- eICU suppressed names used fewer than 1,000 times, so the named vocabulary is
+  fixed. The patterns give each of its 1,411 distinct names the categories it had
+  in the list of 330 names they replace, and the table they produce is
+  byte-identical.
+- The patterns cover each drug's generic and brand names (e.g. `percocet`,
+  `ativan`). Combination products (MI-11) and infusion containers (MI-9) are
+  still listed by name, in lower case.
+- _Excluded:_ names containing "consult", i.e. "VANCOMYCIN CONSULT TO PHARMACY"
+  (2,056 rows), a dosing consult.
 
-_Rejected:_ substring or regex matching at run time, as the earlier attempt did.
+_Rejected:_ exact name lists (until 2026-12-14), which made a reviewer check 330
+names rather than 63 patterns. They had been chosen over substring or regex
+matching at run time, which the earlier attempt used unchecked.
 
 **MI-5 Nameless orders identified by HICL code (Adopted).** 2,605,604 orders
 (36%) have no drugname, only the First Databank HICL code `drughiclseqno`. A code

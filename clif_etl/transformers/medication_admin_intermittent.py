@@ -2,13 +2,15 @@
 
 eICU has no medication administration record: the medication table holds pharmacy orders. Each output
 row is one non-cancelled order of a CLIF intermittent drug, at the order's start time, with
-mar_action_category `other` and a mar_action_name saying what the row is. See
+mar_action_category `other` and a mar_action_name saying what the row is. Drugs are identified by
+patterns in the drug name, or by HICL code where the name is suppressed. See
 mappings/medication_admin_intermittent.yaml and DECISIONS.md MI-1 ... MI-17.
 """
 
 import polars as pl
 
 from clif_etl.conform import load_schema
+from clif_etl.name_patterns import collapse, compile_patterns, first_match
 from clif_etl.timeline import offset_to_dttm
 from clif_etl.transformers.base import BaseTransformer
 
@@ -37,8 +39,8 @@ KEYS = {
     "mar_action_category",
     "mar_action_group",
     "med_group",
-    "drug_names",
-    "excluded_drug_names",
+    "drug_patterns",
+    "excluded_drug_patterns",
     "hicl",
     "hicl_excluded_hospitals",
     "hicl_other_tables",
@@ -86,6 +88,7 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
 
     def __init__(self, config):
         super().__init__(config)
+        self._names = None  # computed by names() on first use
         self._check_mapping()
 
     def _fail(self, where: str, problem: str):
@@ -131,7 +134,18 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
                     out.setdefault(v, []).append(cat)
             return out
 
-        names = categories_of("drug_names", _strings)
+        if not (isinstance(m["drug_patterns"], dict) and m["drug_patterns"]):
+            self._fail("drug_patterns", "must map categories to lists of patterns")
+        for cat in m["drug_patterns"]:
+            if cat not in groups:
+                self._fail("drug_patterns", f"{cat!r} has no med_group")
+        self.drug_patterns = {
+            cat: compile_patterns(ps, f"{self.name}.yaml drug_patterns.{cat}")
+            for cat, ps in m["drug_patterns"].items()
+        }
+        self.excluded_patterns = compile_patterns(
+            m["excluded_drug_patterns"], f"{self.name}.yaml excluded_drug_patterns"
+        )
         codes = categories_of("hicl", _ints)
         other_codes = categories_of("hicl_other_tables", _ints)
         if set(codes) & set(other_codes):
@@ -140,13 +154,6 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
                 f"codes also in hicl: {sorted(set(codes) & set(other_codes))}",
             )
         all_codes = {**codes, **other_codes}
-        if not _strings(m["excluded_drug_names"]) or set(
-            m["excluded_drug_names"]
-        ) & set(names):
-            self._fail(
-                "excluded_drug_names",
-                "must be distinct texts that are not listed under a category",
-            )
         excluded = m["hicl_excluded_hospitals"]
         if set(excluded) - set(codes) or not all(_ints(h) for h in excluded.values()):
             self._fail(
@@ -160,50 +167,48 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
             {"tablet_units", "strengths", "no_strength_names", "hicl"},
             "combinations",
         )
-        combo_names = set(combos["strengths"]) | set(combos["no_strength_names"])
-        if (
-            combo_names - set(names)
-            or not _ints(combos["hicl"])
-            or set(combos["hicl"]) - set(all_codes)
+        if not (
+            isinstance(combos["strengths"], dict)
+            and _strings(list(combos["strengths"]))
+            and _strings(combos["no_strength_names"])
         ):
             self._fail(
-                "combinations", "names and codes must be listed under their categories"
+                "combinations", "strengths and no_strength_names must list drug names"
             )
+        combo_names = set(combos["strengths"]) | set(combos["no_strength_names"])
+        self._check_names("combinations", combo_names)
+        if not _ints(combos["hicl"]) or set(combos["hicl"]) - set(all_codes):
+            self._fail("combinations", "codes must be listed under their categories")
         for drugname, strengths in combos["strengths"].items():
-            if set(strengths) - set(names[drugname]):
+            if set(strengths) - set(self.classify(drugname)):
                 self._fail(
                     "combinations.strengths",
                     f"{drugname!r}: {sorted(strengths)} not all its categories",
                 )
-        multi = {n for n, cats in names.items() if len(cats) > 1} - combo_names
+        # MI-11: a product with two components never gets a whole-product dose. A drug name matching two
+        # categories is checked when the names are read (`names`).
         multi_codes = {c for c, cats in all_codes.items() if len(cats) > 1} - set(
             combos["hicl"]
         )
-        if (
-            multi or multi_codes
-        ):  # MI-11: a product with two components never gets a whole-product dose
+        if multi_codes:
             self._fail(
                 "combinations",
-                f"listed under two categories but not a combination: {sorted(multi)}, "
-                f"{sorted(multi_codes)}",
+                f"codes listed under two categories but not a combination: {sorted(multi_codes)}",
             )
 
         cont = m["continuous"]
         self.require_keys(
             cont, {"frequencies", "drug_names", "hicl", "max_bolus_dose"}, "continuous"
         )
-        if (
-            not (
-                _strings(cont["frequencies"])
-                and _strings(cont["drug_names"])
-                and _ints(cont["hicl"])
-            )
-            or set(cont["drug_names"]) - set(names)
-            or set(cont["hicl"]) - set(all_codes)
-        ):
+        if not (
+            _strings(cont["frequencies"])
+            and _strings(cont["drug_names"])
+            and _ints(cont["hicl"])
+        ) or set(cont["hicl"]) - set(all_codes):
             self._fail(
-                "continuous", "frequencies, listed drug names and listed codes expected"
+                "continuous", "frequencies, drug names and listed codes expected"
             )
+        self._check_names("continuous.drug_names", cont["drug_names"])
         for cat, spec in cont["max_bolus_dose"].items():
             self.require_keys(spec, {"unit", "max"}, f"continuous.max_bolus_dose.{cat}")
             if cat not in groups:
@@ -248,6 +253,72 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
             self._fail("combinations.tablet_units", "must be dose_units values")
         self.clif_routes = sorted(_permissible(schema, "med_route_category"))
 
+    def _check_names(self, where: str, names) -> None:
+        """Drug names listed in the YAML: compared as written, so lower case, spaces collapsed, and a drug."""
+        for name in names:
+            if name != collapse(name):
+                self._fail(where, f"{name!r} must be in lower case, spaces collapsed")
+            if not self.classify(name):
+                self._fail(where, f"{name!r} matches no drug_patterns")
+
+    def classify(self, drugname: str) -> dict[str, str]:
+        """MI-4: {med_category: the pattern that matched} for a drug name; empty if none or excluded."""
+        name = collapse(drugname)
+        if self.excluded_by(name):
+            return {}
+        found = {}
+        for cat, patterns in self.drug_patterns.items():
+            p = first_match(patterns, name)
+            if p is not None:
+                found[cat] = p
+        return found
+
+    def excluded_by(self, drugname: str) -> str | None:
+        """The excluded_drug_patterns pattern a drug name matches, or None (MI-4)."""
+        return first_match(self.excluded_patterns, collapse(drugname))
+
+    def names(self) -> dict[str, list]:
+        """What the drug name decides, for each distinct drug name of the medication table (MI-4, MI-9, MI-11).
+
+        `categories` (drugname, med_category) for every category the name matches; `combinations` the names
+        of combination products; `strengths` (drugname, med_category, mg per tablet); `containers` the
+        names of ready-to-infuse containers. All hold the names as recorded, to be joined to the rows.
+        """
+        if self._names is None:
+            m = self.mapping
+            combos, cont = m["combinations"], m["continuous"]
+            combo_names = set(combos["strengths"]) | set(combos["no_strength_names"])
+            drugnames = (
+                self.scan("medication")
+                .select(pl.col("drugname").drop_nulls().unique())
+                .collect()["drugname"]
+            )
+            out = {
+                "categories": [],
+                "combinations": [],
+                "strengths": [],
+                "containers": [],
+            }
+            for drugname in sorted(drugnames):
+                cats, name = self.classify(drugname), collapse(drugname)
+                if len(cats) > 1 and name not in combo_names:
+                    self._fail(
+                        "combinations",
+                        f"{drugname!r} matches the drug_patterns of {sorted(cats)} but is not listed "
+                        "as a combination product",
+                    )
+                out["categories"] += [(drugname, cat) for cat in sorted(cats)]
+                if name in combo_names:
+                    out["combinations"].append(drugname)
+                out["strengths"] += [
+                    (drugname, cat, float(mg))
+                    for cat, mg in combos["strengths"].get(name, {}).items()
+                ]
+                if name in cont["drug_names"]:
+                    out["containers"].append(drugname)
+            self._names = out
+        return self._names
+
     # -------------------------------------------------------------------------------------------------
     def _identified(self) -> pl.LazyFrame:
         """Non-cancelled orders with their CLIF categories, one row per (order, category) (MI-1, MI-4, MI-5, MI-12)."""
@@ -277,8 +348,13 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
             .filter(pl.col("drugordercancelled") == "No")  # MI-1
             .join(hospitals, on=STAY, how="inner")
         )
+        by_name = pl.DataFrame(
+            self.names()["categories"],
+            schema={"drugname": pl.String, "med_category": pl.String},
+            orient="row",
+        ).lazy()
         named = orders.filter(pl.col("drugname").is_not_null()).join(
-            lookup(["drug_names"], "drugname", pl.String), on="drugname", how="inner"
+            by_name, on="drugname", how="inner"
         )  # MI-4: the name decides
         nameless = (
             orders.filter(pl.col("drugname").is_null())
@@ -297,12 +373,9 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
         combos, cont, cc = m["combinations"], m["continuous"], m["catheter_clearance"]
         dosage = pl.col("dosage").str.strip_chars().str.replace_all(r"\s+", " ")
         unit_text = dosage.str.extract(DOSE, 3).str.strip_chars().str.to_lowercase()
+        names = self.names()
         strengths = pl.DataFrame(
-            [
-                (n, c, float(v))
-                for n, d in combos["strengths"].items()
-                for c, v in d.items()
-            ],
+            names["strengths"],
             schema={
                 "drugname": pl.String,
                 "med_category": pl.String,
@@ -340,13 +413,7 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
                 ).alias("_unit"),
                 self.value_map("routes", _norm("routeadmin")).alias("_route"),
                 (
-                    pl.col("drugname")
-                    .is_in(
-                        list(
-                            set(combos["strengths"]) | set(combos["no_strength_names"])
-                        )
-                    )
-                    .fill_null(False)
+                    pl.col("drugname").is_in(names["combinations"]).fill_null(False)
                     | (
                         pl.col("drugname").is_null()
                         & pl.col("drughiclseqno").is_in(combos["hicl"])
@@ -387,7 +454,7 @@ class MedicationAdminIntermittentTransformer(BaseTransformer):
                 (pl.col("_unit") == "rate")
                 | (pl.col("_route") == "continuous")
                 | _norm("frequency").is_in(cont["frequencies"]).fill_null(False)
-                | pl.col("drugname").is_in(cont["drug_names"]).fill_null(False)
+                | pl.col("drugname").is_in(names["containers"]).fill_null(False)
                 | (
                     pl.col("drugname").is_null()
                     & pl.col("drughiclseqno").is_in(cont["hicl"])

@@ -1,0 +1,275 @@
+# Open decisions for the ISSUES LOG tab of the mapping spreadsheet (scripts/mapping_spreadsheet.py).
+# One entry per decision in DECISIONS.md that is open or for the project owner to confirm: the CLIF table,
+# the decision IDs, the question for the reviewer, and what the pipeline does now (figures as in
+# DECISIONS.md). Update it with DECISIONS.md; the script finds each decision's line there.
+
+- table: patient, hospitalization
+  decision: T-3, P-4
+  issue:
+    The date and time of death is stored once per patient, but every stay is placed on its own
+    made-up calendar, so the death time can fall inside, or before, the patient's other stays. How
+    should death be recorded and identified when a patient has several stays? No alternative has
+    been chosen yet.
+  current:
+    'Every hospitalization starts on 1 January of its discharge year. Times within a stay are exact,
+    but calendar dates are synthetic and the time between a patient''s stays is unknown. 15,343
+    patients have more than one stay in a year, and the stays of 15,090 of them overlap. 1,708
+    hospitalizations that did not end in death end after the patient''s death: 1,644 were under way
+    at the death, and 64 start after it (59 in the same year, an effect of the synthetic calendar,
+    and 5 in a later discharge year, a source anomaly). A rule such as "died between admission and
+    discharge" counts the 1,644 as deaths. For the 14 patients with two fatal stays, the "later
+    time" is later only on the synthetic calendar. Only discharge_category "Expired" reliably marks
+    the stay that ended in death.'
+- table: hospitalization
+  decision: H-3
+  issue:
+    Should a flag that the patient had elective surgery before ICU admission (APACHE electivesurgery
+    = 1) turn every such admission into "elective", even when the recorded source already says how
+    the admission began (for example emergency department)? The decision log suggests applying the
+    flag only to admissions that would otherwise be "other".
+  current:
+    Emergency department, direct and outside-hospital admissions map to "ed", "direct" and "osh".
+    Operating-room, in-hospital and missing sources map to "other". An APACHE electivesurgery = 1 on
+    the first unit stay then makes the admission "elective", whatever its source. "Other" holds
+    35.4% of hospitalizations, and 36,354 of them (21.9% of all hospitalizations) have no admit
+    source. 1,728 admissions recorded as Emergency Department (1,085), Direct Admit (552), Other
+    Hospital (82) or Chest Pain Center (9) are "elective".
+- table: adt
+  decision: A-3
+  issue:
+    ICU stays that end in the same minute they start are dropped, on the reasoning that they add no
+    ICU time. Many of these stays have monitor and nursing data hours after admission, so the
+    reasoning may not hold. Should they stay dropped?
+  current:
+    The 1,211 unit stays that end in the minute they start are dropped, as the ETL guide asks. 71
+    hospitalizations have no ADT row, so ICU cohorts drawn from ADT leave them out, while their rows
+    in other tables remain. 385 of the 1,211 have bedside-monitor vitals (vitalPeriodic) more than
+    an hour after unit admission, the last a median 14.8 hours in (p90 46 hours). Of the 71 stays
+    that were their hospitalization's only one, 47 have nurse charting and 9 have monitor vitals
+    more than an hour after unit admission. The decision log infers that those stays lasted hours
+    and that eICU's discharge offset for them is wrong.
+- table: adt
+  decision: A-4, A-5
+  issue:
+    Step-down unit stays are labelled as ICU ("icu") and merged into the preceding stay, so ICU
+    length of stay and ICU-free days include step-down time. Should they be labelled "stepdown"
+    instead? That would leave location_type empty, which clifpy 2.1 requires, though the pipeline's
+    validation reports this only as a warning.
+  current:
+    The 25,239 "stepdown/other" unit stays (5.3% of ICU time) keep location_category "icu", and
+    17,845 of them are merged into the stay before. ICU length of stay and ICU-free days include
+    step-down time and are longer than ICU stays measured per eICU unit stay. No ADT row shows a
+    step-down.
+- table: respiratory_support
+  decision: RS-3
+  issue:
+    Should the ventilator label "RR (patient)", the patient's spontaneous breathing rate, stay
+    unused, with only "Total RR" read as the observed respiratory rate?
+  current:
+    '"RR (patient)" (2,403,325 rows) is not read. Two reasons are given: it is also charted for
+    patients on nasal cannula or room air, and the vitals table already has respiratory rate. "Total
+    RR" is read as the observed respiratory rate. An earlier attempt had mapped "RR (patient)" to
+    it.'
+- table: respiratory_support
+  decision: RS-4
+  issue:
+    Please confirm how oxygen device texts are sorted into CLIF device categories, for example
+    Venturi masks as "Other", T-pieces as "Trach Collar", Oxymizer reservoir cannulas as "Face Mask"
+    and "bipap/cpap" as "NIPPV". Texts that are unclear are left without a category.
+  current:
+    'Every respiratoryCharting device text, and every nurse text charted at least 20 times, was
+    reviewed by hand: 409 texts covering 99.6% of device rows. 360 texts are classified. 27 texts
+    that are numbers or flows naming no device are dropped (2,353 rows). 21 texts (1,577 rows), for
+    example "ventilator/cpap", "blender" and "trach", are unclear, and with the 1,778 unlisted texts
+    (8,031 rows) they keep the charted text with device_category null. Oxymizer reservoir cannulas
+    are 27 spellings and 11,416 rows.'
+- table: respiratory_support
+  decision: RS-7
+  issue:
+    The nursing item "O2 L/%" holds either an oxygen flow in litres per minute or an FiO2
+    percentage, and the pipeline decides which by the size of the number. Is that split acceptable,
+    including the rule for minutes on high-flow nasal cannula?
+  current:
+    Values 0 to 15 are read as a flow (1,436,168 rows) and values 21 to 100 as FiO2 divided by 100
+    (543,936 rows). Values from 15 to 21 (4,661), above 100 (122) and negative (3) are dropped. At a
+    minute whose device is High Flow NC, values of 21 to 100 are not read (5,718 rows), because a
+    flow of 21 to 60 is as likely there as an FiO2, while flows of 0 to 15 are read (34,419 rows).
+    Since the 2026-12-08 amendment, the flow is null in 38.9% of High Flow NC rows (it was 97.2%).
+    Note that a high-flow cannula flow of 21 or more, charted at a minute without a device, becomes
+    an FiO2. Only 17.5% of "O2 L/%" rows have a device charted at the same minute.
+- table: respiratory_support
+  decision: RS-8
+  issue:
+    When no ventilator device is charted at a minute, the pipeline labels the device "IMV" (invasive
+    ventilation) if a tidal volume of at least 100 mL, a pressure-control setting above 0, or an
+    invasive mode is charted. Is this inference acceptable?
+  current:
+    "1,313,995 of the 1,933,984 IMV rows (67.9%) are inferred, and 34,262 of the 45,009
+    hospitalizations with IMV (76.1%) have only inferred IMV. The reason given is that eICU rarely
+    charts the device for ventilated patients: of 42,646 unit stays with ventilator settings, only
+    20.5% have any device text. Where a device is charted in the 4 hours before, a set tidal volume
+    is IMV 98.1% of the time and a pressure-control setting 98.7%. PEEP, rate or pressure support
+    alone, and an endotracheal tube entry alone, are not used."
+- table: respiratory_support
+  decision: RS-9
+  issue:
+    Where a NIPPV or CPAP device is charted without a ventilator mode, the pipeline sets the mode
+    category to "Pressure Support/CPAP" and leaves the mode name empty. Is this default acceptable?
+  current:
+    This default applies to 85,876 rows. Charted modes appear in only 7,544 rows, and IMV rows
+    almost never have a mode. The CLIF guide's step 8 gives this mode for both categories. A mode
+    does not change a charted device.
+- table: patient_assessments
+  decision: PA-3
+  issue:
+    The item "SEDATION SCORE" is never charted with a scale name. The pipeline reads it as the RASS
+    scale because its values match the RASS range. Is that acceptable?
+  current:
+    '"SEDATION SCORE" has 264,608 rows at 13 hospitals and is read as RASS. Its values are exactly
+    the RASS range, -5 to +4, and all ten values occur. RASS is the only one of the four scales with
+    negative scores, and no hospital that charts it uses the other sedation items. Leaving it out
+    would remove RASS for 8,572 hospitalizations.'
+- table: patient_assessments
+  decision: PA-4
+  issue:
+    Where a pain score has no named tool, the pipeline reads it as a 0 to 10 numeric rating scale
+    (NRS). Is that default acceptable, given that some of these scores may come from behavioural
+    scales?
+  current:
+    '"Pain Score" (2,410,507 rows at 112 hospitals) takes its tool from "Pain Assessment" charted at
+    the same minute, which names a tool at only 13 hospitals. Scores with no tool named are read as
+    NRS: 1,868,666 rows with no "Pain Assessment" row, plus 347,968 where it holds WDL, X, "X." or
+    "Selected Assessment". Among the scores whose tool is named, 36% are CPOT, all at one hospital.
+    The pain score -1 (20,514 rows at one hospital) is not read.'
+- table: patient_assessments
+  decision: PA-7
+  issue:
+    Should the Glasgow Coma Scale (GCS) from the structured physical exam be included alongside
+    nurse-charted GCS? eICU records no exam time, so the time the item was entered is used, and the
+    exam total is sometimes not the sum of its components.
+  current:
+    Eyes, motor, verbal and total are read, about 241,000 rows each and 76,571 totals, timed at when
+    the item was entered. Exams marked "estimated due to meds" (6,930) are not read. "Unable to
+    score due to meds" (13,326) becomes a gcs_total text value "Unable to score due to medication".
+    It gives a GCS to 32,429 hospitalizations with no nurse-charted GCS. In 5,282 of the 75,053
+    exams with both a total and components, the total is not their sum; both are kept as charted. An
+    item-order error was corrected on 2026-12-08.
+- table: code_status
+  decision: CS-13
+  issue:
+    Code status has no hospitalization identifier, and a patient's several hospitalizations overlap
+    on the synthetic calendar. Is it acceptable to keep all rows and leave it to analysts to exclude
+    patients whose hospitalizations overlap?
+  current:
+    All rows are kept, changes are computed per hospitalization, and identical rows from two
+    hospitalizations of one patient are merged (9 rows). The rows of overlapping hospitalizations
+    interleave for 14,539 patients (42,094 rows). For 4,105 hospitalizations (2,984 patients), a
+    patient-level as-of lookup returns another hospitalization's status after the hospitalization's
+    own first row. One patient-minute holds two different statuses, saved in two overlapping
+    hospitalizations; both rows are kept.
+- table: hospital_diagnosis
+  decision: DX-1
+  issue:
+    CLIF defines this table as finalized billing diagnoses, but eICU has no billing codes. Is it
+    acceptable to fill it with diagnoses that clinicians documented during the ICU stay, which eICU
+    says may not match billing?
+  current:
+    "The table is built from eICU diagnosis entries: 2,710,672 entries for 173,109 unit stays
+    (157,581 hospitalizations, 207 hospitals). Diagnoses documented before or after the ICU stay are
+    missing, so it is not a complete billing record. The reason given is that these are the only
+    coded diagnoses in eICU and that clifpy's comorbidity scores read this table. The alternative of
+    writing no table would leave eICU with no comorbidity source in CLIF."
+- table: hospital_diagnosis
+  decision: DX-6
+  issue:
+    CLIF asks for present-on-admission (POA) status, which eICU does not record. Is it acceptable to
+    leave it empty rather than infer it?
+  current:
+    poa_present is null in every row, and validation warns that a required column is entirely null.
+    The CLIF ETL guide keeps only rows whose POA is Yes or No, so followed literally the table would
+    be empty. Inferring POA from how soon after unit admission the diagnosis was entered was
+    rejected, because diagnoses entered on the first ICU day may have developed in hospital before
+    the ICU stay.
+- table: microbiology_culture
+  decision: MB-7
+  issue:
+    How should cultures whose organism eICU does not name be coded? Please confirm the choices for
+    "Other", "mixed flora" and "gram negative cocci".
+  current:
+    '"Other" (1,561 pairs, 18.6% of rows) keeps a null organism_category and gets the NIH group
+    "other_organism", reported as a required_nulls warning. These are mostly nasopharynx (568),
+    tracheal (317) and rectal-swab (186) cultures, probably screening tests; 167 have antibiotic
+    results in eICU and 64 are blood cultures. "Mixed flora" (384 pairs) maps to "bacteria_other",
+    with the group "pharyngeal_respiratory_flora" in respiratory and nasopharyngeal samples (354)
+    and "bacteria_other" elsewhere (30). "Gram negative cocci" (8) map to "bacteria_other". An audit
+    of the earlier attempt recommended "bacteria_other" for "Other" while noting these rows could be
+    fungal, viral or screening results.'
+- table: microbiology_culture
+  decision: MB-8
+  issue:
+    Urinary antigen tests (Legionella and S. pneumoniae in urine) are filed in eICU's culture table
+    but are not cultures, and CLIF 2.1 has no table for them. Is it acceptable to exclude them?
+  current:
+    Legionella in urine (10 rows) and S. pneumoniae in urine (16 rows) are excluded. None has a
+    susceptibility result, and all come from 5 hospitals. S. pneumoniae from other sites (30 pairs,
+    15 with susceptibilities) is kept.
+- table: microbiology_susceptibility
+  decision: MS-3
+  issue:
+    CLIF 2.1 has no "intermediate" susceptibility result. The pipeline counts "Intermediate" as
+    "non_susceptible", together with "Resistant". Is that acceptable, or should intermediate be
+    "indeterminate"?
+  current:
+    Sensitive becomes "susceptible" (6,005 rows), Resistant becomes "non_susceptible" (1,651) and
+    Intermediate becomes "non_susceptible" (180). These are microLab rows, including the 575 results
+    for the unnamed antibiotic "Other", which are not read (MS-2); the susceptibility tab counts the
+    7,261 rows read (5,568, 1,532 and 161). The reason given is that CLIF defines "non_susceptible"
+    as resistance or reduced response, and international MDR/XDR definitions and clifpy's MDRO flags
+    treat intermediate as non-susceptible. After keeping one result per organism and antimicrobial,
+    the output has "susceptible" 5,235 and "non_susceptible" 1,597 (Resistant 1,439, Intermediate
+    152, both 6).
+- table: crrt_therapy
+  decision: CR-4
+  issue:
+    eICU records no CRRT machine settings, so the table records the CRRT mode only and leaves flow
+    rates and ultrafiltration empty. Is a mode-only table acceptable?
+  current:
+    blood_flow_rate, pre_filter_replacement_fluid_rate, post_filter_replacement_fluid_rate,
+    dialysate_flow_rate, ultrafiltration_out, dialysis_machine_name and device_id are null on every
+    row, reported as 5 required_all_null warnings. eICU intake and output has CRRT and dialysis
+    volumes per charting interval, not hourly rates. Not building the table would lose CRRT for
+    1,344 hospitalizations.
+- table: crrt_therapy
+  decision: CR-5
+  issue:
+    Entries for "ultrafiltration (fluid removal only)" and for SLED (slow low-efficiency dialysis)
+    are ambiguous and are not mapped. Should they be mapped to the CLIF categories "scuf" and
+    "avvh"?
+  current:
+    '"Ultrafiltration (fluid removal only)": 4 strings, 391 entries, 115 unit stays, 41 hospitals.
+    These may be slow continuous ultrafiltration or isolated ultrafiltration on an intermittent
+    machine. Of the 115 unit stays, 55 also have intermittent hemodialysis, 27 have CVVH or CVVHD,
+    and 48 have neither. "SLED": 46 entries, 12 unit stays, 9 of them with intermittent
+    hemodialysis. SLED is a prolonged intermittent dialysis, whereas CLIF''s "avvh" is a
+    hemofiltration. Neither is mapped now.'
+- table: position
+  decision: PO-5
+  issue:
+    Should treatment entries of "prone position" be recorded as prone rows, although an entry says
+    prone therapy was active and not that the patient lay face down at that minute?
+  current:
+    Each "prone position" treatment entry (397 rows, 81 unit stays) becomes a "prone" row at the
+    time it was entered. It is the only prone evidence for 75 of the 125 prone unit stays. It comes
+    from 27 hospitals, against 14 for the flowsheets, and gives 123 prone hospitalizations instead
+    of 50. position_name holds the treatment text, so these rows can be told apart, and a setting
+    can switch them off.
+- table: ecmo_mcs
+  decision: EC-2
+  issue:
+    eICU records no settings for mechanical circulatory support, so the table records only that a
+    device was present. Is a presence-only table acceptable?
+  current:
+    device_metric_name, device_rate, sweep, flow and fdO2 are null on every row. Validation reports
+    this as 4 warnings. clifpy's assessment reports device_rate, sweep and flow as errors, and
+    reports fdO2 as a missing column because it lowercases column names before looking for fdO2. Not
+    building the table would lose IABP for 1,262 hospitalizations.
