@@ -115,6 +115,12 @@ The tests build all implemented tables from a small synthetic dataset. They chec
 the time model, the mappings, order independence, reproducible files, and CLIF
 validation.
 
+`tests/test_medication_name_lists_preserved.py` also checks that the medication
+name patterns give every drug name the decision of the reviewed name lists they
+replaced. It reads those lists from commit e28bcf3 in the git history. It also
+reads the distinct drug names of the prepared eICU tables in `data/parquet`, and
+skips that part when they are absent.
+
 ### 6. Review the mappings (optional)
 
 ```bash

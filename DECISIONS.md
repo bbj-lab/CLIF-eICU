@@ -663,6 +663,8 @@ Any other name is excluded.
   patterns: a pattern was kept only if dropping it changed a name's category. On
   eICU v2.0 they give each of the 3,961 distinct drugnames the category it had in
   the lists, and the table they produce is byte-identical.
+  `tests/test_medication_name_lists_preserved.py` checks this against the lists
+  in commit e28bcf3.
 - The review of the lists found no bolus name listed and no
   epinephrine/norepinephrine or vasopressin/desmopressin confusion. All 60
   excluded names that contain a CLIF drug word (1,668 rows) are rightly excluded,
@@ -1011,7 +1013,9 @@ category, and 3,400 rows have an unmapped name and a mapped code.
 - eICU suppressed names used fewer than 1,000 times, so the named vocabulary is
   fixed. The patterns give each of its 1,411 distinct names the categories it had
   in the list of 330 names they replace, and the table they produce is
-  byte-identical.
+  byte-identical. `tests/test_medication_name_lists_preserved.py` checks this,
+  with the combination products and containers, against the lists in commit
+  e28bcf3.
 - The patterns cover each drug's generic and brand names (e.g. `percocet`,
   `ativan`). Combination products (MI-11) and infusion containers (MI-9) are
   still listed by name, in lower case.
