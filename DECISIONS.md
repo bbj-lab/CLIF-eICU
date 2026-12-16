@@ -1,22 +1,22 @@
 # Decision log
 
-This file records every design and mapping choice in the eICU-CRD v2.0 → CLIF 2.1
-conversion: what was decided, why, and what else was considered. Mapping YAMLs
-and code cite the decision IDs (e.g. `V-3`). Add a new entry, or amend an
-existing one, whenever a choice is made or changed.
+**Physician reviewers** can [start here](README.md#physician-review).
 
-**Status:** _Approved_ means confirmed by the project owner. _Adopted_ means made
-during implementation, documented here, and open to review. Figures are from the
-full eICU v2.0 data unless stated otherwise.
+Use the [table guide](PLAN.md#tables) to find a section or search for a decision
+ID such as `PA-4`. The guide gives current output counts. Individual entries
+also include source counts and historical analyses from eICU-CRD v2.0.
+
+_Approved_ means the project owner confirmed the choice. _Adopted_ means the
+team implemented it and welcomes review. The workbook tracks clinical feedback.
 
 ## Key Decisions
 
-These are the decisions that most affect how the output can be analysed, most
-important first. Each gives the decision and its main consequence. Under _Open_,
-it gives a problem found in a review on 2026-12-04, for the project owner to
-decide. The entries cited remain the record; update this summary when they
-change. Figures are from the output and prepared copies of the full data as of
-that review.
+[Open release decisions](#open-release-decisions) · [General rules](#g-general) · [Identifiers and time](#t-identifiers-and-time) · [Validation](PLAN.md#validation)
+
+<details>
+<summary>Analysis risks from the December 4 review · dates, admission source, ICU time, demographics and age</summary>
+
+The findings below use the December 4, 2026 build. _Open_ marks a question for the project owner.
 
 **Synthetic calendar: T-3 (Approved), P-4 (Adopted).** Every hospitalization
 starts on 1 January of its discharge year. _Consequence:_ elapsed times within a
@@ -73,30 +73,30 @@ field. Ethnicity is `Hispanic` (3.8% of patients) or `Unknown` (96.2%), never
 patients in all. _Consequence:_ ethnicity is close to unusable for adjustment,
 and eICU stands apart in race and ethnicity comparisons pooled across CLIF sites.
 
-Also of note:
+**Age (H-6, Approved).** The pipeline keeps 476 hospitalizations for 437
+patients under 18, including 18 hospitalizations at age 0. Use
+`age_at_admission >= 18` for a cohort of adults with known age.
 
-- **Target version: G-1 (Adopted).** CLIF 2.1, although the CLIF repository's
-  main branch has moved to 3.0. Use with 3.0 tools will need a migration.
-- **Validation: G-3, G-7 (Adopted).** The checks are this project's own
-  (`clif_etl/validate.py`), run against clifpy's schema files and its composite
-  keys and ranges. clifpy itself is not run. Its assessment reports errors on the
-  full output that are expected; the README lists them.
-- **Patients under 18 kept: H-6 (Approved).** 476 hospitalizations (437 patients)
-  under 18, including 18 at age 0, are kept against the ETL guide. Code that
-  assumes adults must filter on `age_at_admission`.
+</details>
+
+The pipeline targets CLIF 2.1 (G-1). A migration is needed for CLIF 3.0 tools.
+The [validation summary](PLAN.md#validation) distinguishes the project's checks
+from clifpy's full assessment (G-3, G-7). When changing a rule, update the
+entry below and cite its ID in the mapping or code. Keep existing decision IDs
+stable so the workbook and implementation refer to the same choices.
 
 ## Open release decisions
 
-- **Lab value standardization (L-9).** The numeric field is already converted
-  to the CLIF reference unit. The reported text keeps the source magnitude,
-  which differs from the numeric magnitude in 359,366 final rows. The proposed
-  change would convert the text to the reference unit and preserve inequality
-  signs. Raw text and source units would need separate provenance if retained.
-- **Use of proxy tables (MI-2, DX-1, DX-6).** The current build exports eICU
-  pharmacy order and dispensing records under the CLIF intermittent
-  administration table name, and ICU problem-list codes under the CLIF
-  hospital diagnosis table name. Whether a strict CLIF export should exclude
-  these tables and offer the proxy products separately is open.
+- **[Lab units (L-9)](#l-labs).** Should the reported text also use CLIF
+  reference units? In 359,366 rows, its source magnitude differs from the
+  converted numeric result. A conversion would need to preserve inequality
+  signs and store any retained source text and units separately.
+- **[Medication orders (MI-2)](#mi-medication_admin_intermittent) and
+  [ICU diagnoses (DX-1, DX-6)](#dx-hospital_diagnosis).** Should a strict CLIF
+  export deliver these proxies separately? The intermittent medication table
+  contains pharmacy orders and dispensing records. The diagnosis table
+  contains ICU problem-list codes without present-on-admission status.
+  Both tables are included in the current build.
 
 ## G: General
 
@@ -224,8 +224,8 @@ relative to its own unit admission. Hospital length of stay agrees across all
 unit stays of every hospital stay (0 exceptions), so the conversion is exact.
 
 **T-3 Calendar anchor (Approved, 2026-12-01).** The hospital admission is placed
-on 1 January of `hospitaldischargeyear`. _Consequence:_ 15,343 patients have more
-than one hospital stay in the same year (36,886 stays), and those stays overlap.
+on 1 January of `hospitaldischargeyear`. Of 15,343 patients with multiple stays
+in one year (36,886 stays), 15,090 have overlapping hospitalization intervals.
 _Rejected:_ stacking a patient's stays one after another, or spreading start
 dates across the year. eICU records no order or spacing between a patient's
 stays, so both would invent readmission intervals that look plausible but are
@@ -867,7 +867,7 @@ infusionDrug is the IV infusion flowsheet, and the non-IV names are excluded
 (neuraxial MC-18; enteral, line and sheath MC-4). _Inference:_ eICU records no
 route. _Rejected:_ null, which would fail a required column on 4.4 million rows.
 
-**MC-11 ml/hr stays ml/hr (Adopted).** Rates charted in ml/hr (2,485,030 rows,
+**MC-11 ml/hr stays ml/hr (Adopted).** Rates charted in ml/hr (2,485,023 rows,
 56.5%) are output in ml/hr, without conversion to a dose. _Why:_ only 1,581 of
 2,193,371 non-fluid ml/hr rows carry drugamount and volume, and 21,254 carry a
 concentration in the name. Any other conversion would need an assumed standard
@@ -901,21 +901,21 @@ row is kept, in this order of preference:
 4. the name, alphabetically.
 
 Rows that tie on all four are identical, so the result does not depend on input
-order (G-5). This drops 15,874 of 4,417,757 rows (0.36%). The collisions:
+order (G-5). The rule removes 15,881 of 4,417,757 rows (0.36%).
+Including the action in the key gives 15,223 repeated keys.
 
-- 8,659 times with two names in one unit;
-- 5,114 with one name at two doses;
-- 48 with two dose units;
-- 35 with ml/hr next to a dose unit;
-- none across unit stays.
+- 7,627 have multiple names in the same unit.
+- 4,825 repeat the same name, unit and dose.
+- 2,748 have one name with different doses.
+- 23 have different dose units.
 
-A stop row and a running row at the same time are both kept (3,623 times). _Why:_
-clifpy's SOFA de-duplication also prefers the larger dose. _Rejected:_
+The rule keeps both a stop and a running rate at the same minute in 3,634
+cases because they represent distinct actions. We rejected three alternatives.
 
-- dropping every conflicting row, as labs do (L-2), which would lose the drug's
-  presence at about 13,800 times;
-- summing, which double-counts corrections and adds ml/hr of different bags;
-- keeping every row, which breaks the key.
+- Dropping conflicting rows would lose evidence that the drug was charted
+  at that time.
+- Summing rates would double-count corrections and combine different bags.
+- Keeping every row would break the key.
 
 **MC-15 Columns eICU cannot provide (Adopted).** `med_name` is the drugname as
 recorded. `med_order_id`, `med_route_name` and `mar_action_name` are null. _Why:_
@@ -976,16 +976,16 @@ _Why:_ both are IV infusions of a known drug or fluid, charted at a rate. A "KVO
 that names no fluid is excluded (MC-5). _Rejected:_ excluding PCA, which would
 lose IV opioid exposure in 115 hospitalizations.
 
-_Output:_ 4,401,883 rows for 56,544 hospitalizations (62,523 unit stays), in 60
-categories.
+_Coverage._ The [full build](PLAN.md#tables) covers 56,544 hospitalizations
+and 60 continuous medication categories.
 
-- Largest categories: fentanyl 556,452; norepinephrine 553,779; propofol 494,758;
-  insulin 397,026; midazolam 279,054; heparin 272,842.
-- Actions: `verify` 4,053,641 and `stop` 348,242.
-- 11,024 unit stays have infusionDrug rows but no output row; 5,645 of them have
-  empty-unit names (MC-17).
-- There are no validation findings. Validation checks permissible values but not
-  clifpy's medication outlier ranges, which are not vendored.
+- The largest categories are fentanyl (556,452), norepinephrine (553,779),
+  propofol (494,758), insulin (397,026), midazolam (279,054) and heparin (272,842).
+- Actions comprise 4,053,641 `verify` and 348,235 `stop` rows.
+- Of 11,024 unit stays with infusionDrug records but no output, 5,645 have
+  names with empty units (MC-17).
+- The validator now checks dose ranges by category and unit (G-3). See the
+  [validation summary](PLAN.md#validation) for the separate clifpy assessment.
 
 ## MI: medication_admin_intermittent
 
@@ -997,9 +997,9 @@ the patient"; eICU has no medication administration record. Other sources are no
 used (MI-17).
 
 **MI-2 Each row is an order, not an administration (Approved, 2026-12-02).**
-There is one row per order of a CLIF intermittent drug. `mar_action_category` and
-`mar_action_group` are both `other` on every row, and `mar_action_name` says what
-the row is:
+One row is kept per medication key (MI-15). Both `mar_action_category` and
+`mar_action_group` are `other` on every row. The `mar_action_name` field
+distinguishes three kinds of records.
 
 - "eICU order start (administration not recorded)";
 - "eICU PRN order start (administration not recorded)" (MI-13);
@@ -1022,8 +1022,8 @@ _Rejected:_
 **MI-3 Time is the order start (Approved, 2026-12-02).** `admin_dttm` is
 `drugstartoffset` on the hospital timeline (T-2).
 
-- _Excluded:_ 13,384 rows that start after hospital discharge.
-- _Kept:_ 100,210 output rows (7.1%) that start before hospital admission. 5,587
+- We exclude 13,382 order–category pairs that start after discharge.
+- _Kept:_ 100,209 output rows (7.1%) that start before hospital admission. 5,587
   of them start more than a day before and 32 more than 30 days before; the
   earliest is 365 days before, an offset error.
 
@@ -1091,11 +1091,11 @@ collapsing whitespace and lower-casing. All 346 spellings among the identified
 orders are listed in the YAML.
 
 - _CLIF route:_ filled where the spelling gives one of CLIF 2.1's five route
-  categories. Output rows: iv 834,668; enteral 422,905; im 11,297;
+  categories. Output rows: iv 834,268; enteral 422,905; im 11,297;
   buccal_sublingual 978; intrapleural 376.
-- _Kept with a null `med_route_category`_ (133,539 rows, 9.5%; validation warns):
+- _Kept with a null `med_route_category`_ (133,538 rows, 9.5%; validation warns):
     - systemic routes without a CLIF 2.1 category (`no_category`: rectal,
-      transdermal, inhaled, nasal, intraosseous; 19,502 rows);
+      transdermal, inhaled, nasal, intraosseous; 19,501 rows);
     - placeholders and ambiguous spellings (`unknown`, e.g. "misc", "device",
       ".route", "injection"; 114,037 rows). Unlisted spellings are also
       `unknown`.
@@ -1244,27 +1244,27 @@ clifpy's composite key, one row is kept, in this order of preference:
 4. the order entered first, on the hospital timeline;
 5. the lowest `medicationid`.
 
-This drops 179,524 of 1,583,287 rows (11.3%) at 126,813 keys. Without it,
-clifpy's duplicate check, which errors above 10%, would fail. Most collisions are
-alternative orders entered together:
+The rule removes 179,406 of 1,582,768 eligible rows (11.3%). Of 126,695
+repeated keys, 95,733 have two candidates and the rest have three or more.
+Keeping all candidates would exceed clifpy's 10% duplicate threshold.
 
-- different doses of the same drug: 87,158 rows;
-- alternative routes, e.g. PO or PR: 61,562;
-- identical orders: 12,990;
-- other differences (frequency or code): 7,746;
-- an order together with a PRN order or dispensing record: 5,422;
-- different names with the same dose and route: 4,646.
+Several features can differ at the same key, so these counts overlap.
 
-48,832 of the dropped rows involve a combination product, and 106 keys span two
-unit stays. _Rejected:_
+- 50,826 keys have more than one recorded name, counting missing as a value.
+- 38,147 span multiple route classifications.
+- 3,539 combine order, PRN or dispensing labels.
+- 106 span multiple unit stays.
 
-- summing doses, which would add alternatives that are not given together;
-- keeping every row, which fails clifpy's key check;
-- shifting times apart, which would invent them.
+Of the rows removed, 34,253 involve combination products. We rejected three
+alternatives.
+
+- Summing doses could combine mutually exclusive orders.
+- Keeping every row would fail clifpy's key check.
+- Shifting times apart would invent order times.
 
 **MI-16 Identifiers and recorded text (Adopted).** `med_order_id` =
 `medicationid`. `med_name` is the drugname as recorded, and is null for the
-473,766 output rows identified by code (MI-5, MI-12). `med_route_name` is
+473,298 output rows identified by code (MI-5, MI-12). `med_route_name` is
 `routeadmin` as recorded. _Why:_ the order id links back to eICU. A HICL number
 is not a name; putting it in `med_name` would mix two kinds of value.
 
@@ -1286,23 +1286,23 @@ is not a name; putting it in `med_name` would mix two kinds of value.
   categories outside CLIF 2.1 (e.g. potassium_repletion, lisinopril, naloxone),
   and its output had `given` on every row and `med_dose_unit` null on every row.
 
-_Output:_ 1,403,763 rows for 130,350 of 166,355 hospitalizations, at 166
-hospitals, in 99 categories.
+_Coverage._ The [full build](PLAN.md#tables) covers 130,350 hospitalizations
+at 166 hospitals across 99 intermittent medication categories.
 
-- Largest categories: acetaminophen 208,151; fentanyl 111,627; morphine 101,860;
-  vancomycin 99,892; lorazepam 86,914; hydromorphone 72,542.
-- Groups: analgesia 562,714; CMS_sepsis_qualifying_antibiotics 410,092; steroid
-  108,974; anxiolytic 100,511; sedation 97,235; other 62,533; antipsychotic
-  43,807; paralytics 17,897. There are no vasopressor or car_t rows: eICU orders
-  name neither of the two vasopressor-group drugs (hydroxocobalamin, methylene
-  blue) nor any CAR-T product.
-- Labels: order 772,989; PRN order 565,371; dispensing 65,403.
-- Identified by name 929,997; by code 387,361; by a code named in other tables
-  86,405.
-- Validation: 0 errors and 4 warnings: required nulls in `med_dose` and
-  `med_dose_unit` (24.95% each) and `med_route_category` (9.52%), and 100,209
-  orders (7.14%) that start before admission (MI-3). No dose is outside clifpy's
-  ranges, because MI-9 excludes the doses above them.
+- The largest categories are acetaminophen (208,151), fentanyl (111,226),
+  morphine (101,860), vancomycin (99,892), lorazepam (86,914) and
+  hydromorphone (72,542).
+- Analgesia accounts for 562,313 rows, followed by
+  `CMS_sepsis_qualifying_antibiotics` (410,092). No orders name either
+  vasopressor-group drug (hydroxocobalamin or methylene blue) or any CAR-T
+  product.
+- MI-2 gives the order and dispensing breakdown. Names identify 930,064 rows,
+  codes from the medication table identify 386,893 (MI-5), and codes named
+  only in other tables identify 86,405 (MI-12).
+- The validator flags missing doses and dose units (24.95% each), missing
+  route categories (9.52%) and starts before admission (7.14%, MI-3).
+  MI-9 filters high doses before these checks. The ranges therefore
+  describe only orders retained in the output.
 
 ## RS: respiratory_support
 
@@ -2049,7 +2049,7 @@ to a unit outside eICU-CRD, so their last status is kept and not ended.
 confirm).** All rows are kept, changes are computed per hospitalization, and
 identical rows from two hospitalizations of one patient are merged (9 rows).
 _Consequence:_ `code_status` has no `hospitalization_id`, and on the T-3 calendar
-a patient's same-year hospitalizations overlap.
+a patient's same-year hospitalizations can overlap.
 
 - The rows of overlapping hospitalizations interleave for 14,539 patients (42,094
   rows).
