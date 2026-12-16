@@ -4,9 +4,7 @@
 
 **For credentialed eICU-CRD reviewers.** Open
 `eicu_to_clif_mappings - physician review.xlsx` using the Google Drive link from
-the project team. You can also
-[find the workbook in your Drive](https://drive.google.com/drive/search?q=eicu_to_clif_mappings).
-If it is view-only, download the Excel file and return your copy securely.
+the project team.
 
 In **ISSUES LOG**, filter **priority** to **First** for 12 questions. **If time
 is short, start with these three.**
