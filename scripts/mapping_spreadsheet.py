@@ -1,18 +1,16 @@
-"""Write the eICU-to-CLIF mapping spreadsheet, in which a clinician can review every mapping in mappings/.
+"""Write the eICU-to-CLIF mapping spreadsheet for clinical review.
 
 It follows the layout of the CLIF-MIMIC project's "MIMIC-to-CLIF Mapping Spreadsheet": one tab per
 mapping, one row per eICU source value or item with the CLIF value the pipeline gives it and its count in
 eICU-CRD v2.0. Source values that are not mapped are listed too, and CLIF values that no eICU value gives
-appear as NOT AVAILABLE. Every mapping tab ends with the same four columns: "AI note" (the notes recorded
-with the mapping, and flags from the AI that drafted the sheet), "status" ("pending" until reviewed),
-"note" (for the reviewer) and "reviewer" (left blank). "ISSUES LOG" lists the decisions still open
-(scripts/mapping_spreadsheet_issues.yaml).
+appear as NOT AVAILABLE. Reviewers record a status, proposed change, note and initials alongside
+the current rule. ISSUES LOG prioritizes the open questions in mapping_spreadsheet_issues.yaml.
 
 The workbook holds values and counts from eICU-CRD: share it only with people credentialed for it. Text
 after a standalone "per" in an eICU free-text value is withheld (MC-2). To review it in Google Sheets,
 upload the file to Google Drive and open it with Google Sheets.
 
-    uv run --with openpyxl python scripts/mapping_spreadsheet.py [--config config.yaml]
+    uv run --with openpyxl python scripts/mapping_spreadsheet.py [--config config.yaml] [--output file.xlsx]
 
 writes <output_path>/review/eicu_to_clif_mappings.xlsx.
 """
@@ -63,17 +61,16 @@ def charted_number(_: pl.Expr) -> pl.Expr:
     return _charted_number("value")
 
 
-REVIEW = ("AI note", "status", "note", "reviewer")
 STATUSES = ("pending", "validated", "change requested", "needs discussion")
 # The CLIF-MIMIC sheet's decision vocabulary, with what each means here.
 DECISIONS = {
-    "TO MAP, AS IS": "mapped; values are kept as recorded",
-    "TO MAP, CONVERT UOM": "mapped; values are converted to the CLIF unit (see conversion_multiplier)",
+    "TO MAP, AS IS": "The pipeline keeps the recorded value.",
+    "TO MAP, CONVERT UOM": "The pipeline converts numeric values to the CLIF unit.",
     "SPECIAL": "mapped by a rule beyond a one-to-one map, explained in the AI note",
     "MAPPED ELSEWHERE": "read for another CLIF table or column, named in the AI note",
     "NO MAPPING": "recorded in eICU but not read",
     "NOT AVAILABLE": "a CLIF category that no eICU source gives",
-    "UNSURE": "for the reviewer: the right mapping is unclear",
+    "UNSURE": "The correct mapping is uncertain.",
 }
 NO_MAPPING = (
     "NO MAPPING"  # added to every category dropdown, as in the CLIF-MIMIC sheet
@@ -238,21 +235,23 @@ def yaml_notes(path: Path) -> dict[tuple, tuple[str, str]]:
 
 @dataclass
 class Sheet:
-    """One tab: its mapping columns, then the AI note; the writer adds status, note and reviewer."""
+    """One tab of mapping evidence. The writer adds the response fields and review IDs."""
 
     title: str
     about: str  # one line for the README tab
     columns: list[str]
     vocab: dict[str, str] = field(default_factory=dict)  # column -> dropdown list
-    review: bool = True  # False: a reference tab, whose status starts blank
+    review: bool = True  # False for lookup-only evidence
     rows: list[list] = field(default_factory=list)
+    keys: list[str | None] = field(default_factory=list)
 
-    def add(self, *values, note: str = "") -> None:
+    def add(self, *values, note: str = "", key: str | None = None) -> None:
         if len(values) != len(self.columns):
             raise ValueError(
                 f"{self.title}: {len(values)} values for {len(self.columns)} columns"
             )
         self.rows.append([*values, join(note)])
+        self.keys.append(key)
 
 
 def join(*parts) -> str:
@@ -710,7 +709,18 @@ def hospitalization(ctx: Context) -> list[Sheet]:
         category, note = _mapped(
             ctx, "hospitalization", ["discharge_category"], spec, v
         )
-        discharge.add(shown(v), n, category, note=join(note, _absent(n)))
+        discharge.add(
+            shown(v),
+            n,
+            category,
+            note=join(
+                note,
+                _absent(n),
+                "eICU does not identify long-term acute care hospitals. A long-term care plan cannot establish the discharge destination"
+                if v in {"Other Hospital", "Other External", "Nursing Home"}
+                else "",
+            ),
+        )
     status = ctx.mapping("patient")["death_status"]
     died = (
         ctx.scan("patient")
@@ -768,7 +778,7 @@ def _read_elsewhere(ctx: Context) -> dict[tuple, str]:
     for src in rs["o2_flow_or_percent"]["sources"]:
         if src["table"] == "nurseCharting":
             out[(src["label"], None)] = (
-                "respiratory_support: lpm_set or fio2_set, by the size of the value (RS-7)"
+                "respiratory_support uses the value, percent sign and device to select lpm_set or fio2_set (RS-7)"
             )
     return out
 
@@ -955,13 +965,40 @@ def vitals(ctx: Context) -> list[Sheet]:
     return [sheet]
 
 
+def _assessment_review_rules(t, pa):
+    """Extend the review lookup to count scores whose selected scale the ETL drops."""
+    from copy import copy
+
+    review = copy(t)
+    review.rules = list(t.rules)
+    configured = {(i, scale) for i, scale, _, _ in t.rules}
+    for i, item in enumerate(t.mapping["assessments"]):
+        if "scale" not in item:
+            continue
+        tool = item["scale"]
+        observed = (
+            t._rows(item["table"], {tool["label"]})
+            .filter(pl.col(pa.NAME).eq_missing(pl.lit(tool.get("name"))))
+            .select(pa.VALUE)
+            .unique()
+            .collect(engine="streaming")
+        )
+        for scale in sorted(
+            set(observed[pa.VALUE]) | {None}, key=lambda v: (v is not None, v or "")
+        ):
+            if (i, scale) not in configured:
+                review.rules.append((i, scale, None, None))
+    return review
+
+
 def patient_assessments(ctx: Context) -> list[Sheet]:
     from clif_etl.transformers import patient_assessments as pa
 
     t = pa.PatientAssessmentsTransformer(ctx.config)
     items = t.mapping["assessments"]
+    review = _assessment_review_rules(t, pa)
     freq = (
-        t._charted()
+        review._charted()
         .group_by(pl.col(pa.RULE).alias("rule"), pl.col(pa.VALUE).alias("value"))
         .agg(pl.len().alias("n"))
         .collect(engine="streaming")
@@ -992,7 +1029,7 @@ def patient_assessments(ctx: Context) -> list[Sheet]:
     )
     values = Sheet(
         "assessment_values",
-        "The charted texts of each assessment item: their numerical, categorical or text value, or not read",
+        "Counts of charted entries before duplicate scores are resolved. Physical exam counts exclude estimated exams.",
         [
             "assessment_category",
             "item",
@@ -1019,7 +1056,7 @@ def patient_assessments(ctx: Context) -> list[Sheet]:
         )
         decision = (
             "SPECIAL"
-            if scaled or "map" in spec or "categorical" in spec
+            if scaled or any(k in spec for k in ("map", "categorical", "text"))
             else "TO MAP, AS IS"
         )
         note = (
@@ -1030,6 +1067,14 @@ def patient_assessments(ctx: Context) -> list[Sheet]:
             if scaled
             else ctx.notes("patient_assessments", "assessments", i)
         )
+        if it["table"] == "physicalExam":
+            note = "Count after excluding estimated exams and before resolving duplicate scores."
+        if scaled and it["label"] == "Pain Score/Goal":
+            note = (
+                "NRS assigned because the instrument was missing or a placeholder."
+                if cat == "NRS" and scale != "0-10"
+                else "The companion entry identifies this instrument."
+            )
         rows = found.get(r, {})
         sheet.add(
             cat,
@@ -1075,6 +1120,10 @@ def patient_assessments(ctx: Context) -> list[Sheet]:
             if v is not None and v not in listed and pa._is_number_text(v)
         }
         if spec.get("number"):
+            eligible = freq.filter(
+                (pl.col("rule") == r) & pl.col("value").is_in(list(numbers))
+            )
+            summary = instances(eligible, ["rule"], pa._number).get((r,), "")
             values.add(
                 cat,
                 item,
@@ -1083,7 +1132,7 @@ def patient_assessments(ctx: Context) -> list[Sheet]:
                 "the number",
                 None,
                 None,
-                note=stats.get((r,), ""),
+                note=summary,
             )
         others = sorted(
             (
@@ -1107,6 +1156,26 @@ def patient_assessments(ctx: Context) -> list[Sheet]:
                 None,
                 note="Not read",
             )
+
+    for r in range(len(t.rules), len(review.rules)):
+        if r not in found:
+            continue
+        i, scale, _, _ = review.rules[r]
+        it = items[i]
+        sheet.add(
+            None,
+            None,
+            NO_MAPPING,
+            it["table"],
+            it["label"],
+            it.get("name"),
+            scale or "(no scale charted)",
+            sum(found[r].values()),
+            stats.get((r,), ""),
+            note="No scale was recorded for this score."
+            if scale is None
+            else "The recorded scale has no configured CLIF mapping.",
+        )
 
     # Items charted beside the listed ones but not read
     listed_items = {(it["table"], it["label"], it.get("name")) for it in items} | {
@@ -1243,16 +1312,18 @@ def labs(ctx: Context) -> list[Sheet]:
 
     sheet = Sheet(
         "labs",
-        "lab.labname, by reported unit (lower case) → lab_category, converted to the CLIF reference unit; "
-        "value_instances are after conversion (L-1 ... L-13)",
+        "Source counts appear once per lab name. Eligible counts apply the unit and same-minute rules "
+        "before revision selection and deduplication. Mapped value distributions use eligible rows "
+        "and converted numeric magnitudes.",
         [
             "lab_category",
             "decision",
             "lab_order_category",
             "labname",
             "labtypeid",
-            "count",
-            "count_read",
+            "source_count",
+            "unit_match_count",
+            "eligible_count",
             "value_instances",
             "uom_instances",
             "target_uom",
@@ -1280,6 +1351,26 @@ def labs(ctx: Context) -> list[Sheet]:
             factor = pl.col("norm").replace_strict(spec, return_dtype=pl.Float64)
         else:
             factor = pl.lit(spec["*"])
+        unit_count = int(rows["n"].sum())
+        if "not_drawn_with" in it:
+            source = ctx.scan("lab")
+            minute = ["patientunitstayid", "labresultoffset"]
+            blocked = (
+                source.filter(pl.col("labname").is_in(it["not_drawn_with"]))
+                .select(minute)
+                .unique()
+            )
+            eligible = source.filter(pl.col("labname") == name).join(
+                blocked, on=minute, how="anti"
+            )
+            eligible = eligible.with_columns(
+                normalize_unit("labmeasurenameinterface").alias("norm")
+            )
+            if "*" not in spec:
+                eligible = eligible.filter(pl.col("norm").is_in(list(spec)))
+            rows = frequencies(
+                eligible, ["norm"], pl.col("labresulttext")
+            ).with_columns(reported_number("value").alias("x"))
         if "below" in it:
             factor = (
                 pl.when(pl.col("x") < it["below"])
@@ -1314,7 +1405,7 @@ def labs(ctx: Context) -> list[Sheet]:
             note = join(
                 note,
                 f"Read only when none of {', '.join(it['not_drawn_with'])} was drawn in the same unit stay at "
-                "the same minute; count_read does not apply this",
+                "the same minute. The audit found 58,729 Total CO2 results after all exclusions and deduplication",
             )
         if name not in seen and "*" not in accepted[name]:
             left = [(u, n) for u, n in uom.get(name, []) if u not in accepted[name]]
@@ -1325,6 +1416,65 @@ def labs(ctx: Context) -> list[Sheet]:
                     + "; ".join(f"{u or '(blank)'} ({n:,})" for u, n in left[:6])
                     + (f"; … {len(left) - 6} more" if len(left) > 6 else ""),
                 )
+        if convert:
+            examples = {
+                "troponin_i": "<0.01 ng/mL represents <10 ng/L",
+                "troponin_t": "<0.01 ng/mL represents <10 ng/L",
+                "calcium_ionized": "1 mmol/L represents 4.008 mg/dL",
+                "magnesium": "1 mEq/L represents 1.215 mg/dL",
+                "crp": "1 mg/dL represents 10 mg/L",
+            }
+            discrepancies = {
+                "troponin_i": (189040, 45191),
+                "troponin_t": (39743, 12507),
+                "calcium_ionized": (108099, 186),
+                "magnesium": (13400, 18),
+                "crp": (9084, 209),
+            }
+            note = join(
+                note,
+                "Only the numeric magnitude is converted. The text retains the source magnitude "
+                "and any inequality sign beside the new unit.",
+                examples.get(cat),
+            )
+            if cat in discrepancies:
+                different, qualified = discrepancies[cat]
+                note = join(
+                    note,
+                    f"Across this category, the audit found {different:,} final results with "
+                    f"different text and numeric magnitudes. Of these, {qualified:,} contained < or >",
+                )
+        if name in {"potassium", "bicarbonate"}:
+            evidence = {
+                "potassium": "2,768 rows, median 3.9",
+                "bicarbonate": "1,795 rows, median 25",
+            }
+            note = join(
+                note,
+                f"The multiplier of 1 assumes meq/ml is a source labeling error "
+                f"({evidence[name]} in the audit). Please confirm the intended unit",
+            )
+        if cat.endswith("_absolute") and name in {
+            "-lymphs",
+            "-monos",
+            "-eos",
+            "-basos",
+        }:
+            evidence = {
+                "-lymphs": "707 labeled x 10",
+                "-monos": "709 labeled x 10",
+                "-eos": "722 labeled 10",
+                "-basos": "847 labeled 10",
+            }
+            note = join(
+                note,
+                f"Review the excluded results ({evidence[name]}). Each had a "
+                "same-minute WBC count at least as high. Could these be absolute counts?",
+                "The median ratio to WBC was 0.143 versus 0.139 for accepted 1000/µL results"
+                if name == "-lymphs"
+                else "",
+            )
+        first_rule = name not in seen
         seen.add(name)
         total, labtype = totals.get(name, (0, None))
         sheet.add(
@@ -1333,7 +1483,8 @@ def labs(ctx: Context) -> list[Sheet]:
             m["order_category"].get(cat),
             name,
             labtype,
-            total,
+            total if first_rule else None,
+            unit_count,
             int(rows["n"].sum()),
             stats,
             uom_text(name),
@@ -1351,7 +1502,10 @@ def labs(ctx: Context) -> list[Sheet]:
     for src in rs["o2_flow_or_percent"]["sources"]:
         if src["table"] == "lab":
             elsewhere[src["label"]].append(
-                ("lpm_set or fio2_set by the value's size (RS-7)", src["units"])
+                (
+                    "lpm_set or fio2_set by value, percent sign and device (RS-7)",
+                    src["units"],
+                )
             )
 
     def read_for(targets) -> str:
@@ -1384,6 +1538,7 @@ def labs(ctx: Context) -> list[Sheet]:
             totals[name][1],
             n,
             None,
+            None,
             raw.get((name,), ""),
             uom_text(name),
             None,
@@ -1397,6 +1552,7 @@ def labs(ctx: Context) -> list[Sheet]:
             sheet.add(
                 cat,
                 "NOT AVAILABLE",
+                None,
                 None,
                 None,
                 None,
@@ -1445,6 +1601,24 @@ DEVICE_NOTES = [  # (pattern, AI note) on device texts, in the vocabulary RS-4 a
 ]
 
 
+def _respiratory_site_evidence(ctx, src):
+    label = src["label"]
+    hospitals = ctx.scan("patient").select("patientunitstayid", "hospitalid")
+    rows = ctx.scan("respiratoryCharting").filter(
+        pl.col("respchartvaluelabel") == label
+    )
+    rows = rows.join(hospitals, on="patientunitstayid", how="left")
+    if "hospitals" in src:
+        rows = rows.filter(pl.col("hospitalid").is_in(src["hospitals"]))
+    else:
+        rows = rows.filter(
+            ~pl.col("hospitalid").is_in(src["not_hospitals"]).fill_null(False)
+        )
+    freq = frequencies(rows, ["respchartvaluelabel"], pl.col("respchartvalue"))
+    stats = instances(freq, ["respchartvaluelabel"], charted_number)
+    return int(freq["n"].sum()), stats.get((label,), "")
+
+
 def respiratory_support(ctx: Context) -> list[Sheet]:
     rs = ctx.mapping("respiratory_support")
     rc = ctx.respiratory.group_by("label", "value").agg(pl.col("n").sum())
@@ -1453,7 +1627,7 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
     sheet = Sheet(
         "respiratory_support",
         "Each respiratory_support column and its eICU sources in precedence order (rank), and every other "
-        "respiratoryCharting label (RS-1 ... RS-13)",
+        "respiratoryCharting label (RS-1 ... RS-13). Numeric rules show source records and records meeting site and unit criteria before parsing or precedence. Value distributions use the latter population.",
         [
             "variable",
             "decision",
@@ -1461,7 +1635,8 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
             "label",
             "units",
             "rank",
-            "count",
+            "source_count",
+            "eligible_count",
             "value_instances",
         ],
         vocab={"variable": "respiratory_support.column", "decision": "decision"},
@@ -1499,6 +1674,11 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
     for col, sources in rs["numeric"].items():
         for rank, src in enumerate(sources, 1):
             n, stats, units = counts(src)
+            eligible = n
+            if src["table"] == "lab":
+                n = int(ctx.lab.filter(pl.col("labname") == src["label"])["n"].sum())
+            if "hospitals" in src or "not_hospitals" in src:
+                eligible, stats = _respiratory_site_evidence(ctx, src)
             decision = (
                 "TO MAP, CONVERT UOM"
                 if "convert" in src
@@ -1517,6 +1697,14 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
                 extra.append(
                     f"Not read at hospitals {', '.join(map(str, src['not_hospitals']))} (RS-13)"
                 )
+            if src["table"] == "respiratoryCharting" and src["label"] == "LPM O2":
+                extra.append(
+                    "The audit found 5,938 final flows above 60 L/min, including 2,892 at 100. Of 702 distinct stay-minute-value combinations with unmarked LPM O2 above 60 through 100 and simultaneous usable charted FiO₂, 424 matched the percentage."
+                )
+            if col == "fio2_set" and src["label"] == "FiO2":
+                extra.append(
+                    "After parsing, rank 1 charting covered 67,888 hospitalizations and rank 5 lab data covered 77,185. The current order favors charted settings at shared minutes."
+                )
             sheet.add(
                 col,
                 decision,
@@ -1525,6 +1713,7 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
                 units,
                 rank,
                 n,
+                eligible,
                 stats,
                 note=join(
                     *extra, ctx.notes("respiratory_support", "numeric", col, rank - 1)
@@ -1532,13 +1721,24 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
             )
     o2 = rs["o2_flow_or_percent"]
     rule = (
-        f"A value from 0 to {o2['flow_max']} is lpm_set; from {o2['percent_min']} to 100, or marked %, it is "
-        f"fio2_set divided by 100; other values are dropped. At a minute whose device is "
-        f"{', '.join(o2['flow_only_with_device'])}, a value not marked % is read only as a flow (RS-7). "
-        "Open question: see ISSUES LOG"
+        f"Unmarked values from 0 through {o2['flow_max']} supply flow. Values from "
+        f"{o2['percent_min']} through 100 supply FiO₂ after division by 100. "
+        f"At {', '.join(o2['flow_only_with_device'])}, FiO₂ requires a percent mark. "
+        "Other values are discarded, including 10% and an unmarked 40 on High Flow NC. "
+        "These sources rank after the dedicated fields."
     )
     for rank, src in enumerate(o2["sources"], 1):
         n, stats, units = counts(src)
+        total = (
+            int(ctx.lab.filter(pl.col("labname") == src["label"])["n"].sum())
+            if src["table"] == "lab"
+            else n
+        )
+        evidence = (
+            "The audit found 820 flow and 6,402 FiO₂ candidates before source selection"
+            if src["table"] == "lab"
+            else "The audit found 1,436,168 flow and 538,218 FiO₂ candidates after excluding 5,718 unmarked values on High Flow NC"
+        )
         sheet.add(
             "lpm_set / fio2_set",
             "SPECIAL",
@@ -1546,10 +1746,12 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
             src["label"],
             units,
             rank,
+            total,
             n,
             stats,
             note=join(
                 rule,
+                evidence,
                 ctx.notes(
                     "respiratory_support", "o2_flow_or_percent", "sources", rank - 1
                 ),
@@ -1565,6 +1767,7 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
             None,
             rank,
             n,
+            None,
             "see the device_category tab",
             note=join(
                 ctx.notes("respiratory_support", "devices", "sources", rank - 1),
@@ -1581,6 +1784,7 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
             None,
             rank,
             rc_counts.get(label, 0),
+            None,
             "see the mode_category tab",
             note=join(
                 ctx.notes("respiratory_support", "modes", "labels", rank - 1),
@@ -1597,6 +1801,7 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
             None,
             rank,
             rc_counts.get(label, 0),
+            None,
             rc_stats.get((label,), ""),
             note=join(
                 ctx.notes("respiratory_support", "vent_brand", head=True),
@@ -1613,6 +1818,7 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
             None,
             None,
             rc_counts.get(label, 0),
+            None,
             rc_stats.get((label,), ""),
             note="Values on the tracheostomy tab (RS-10)",
         )
@@ -1630,6 +1836,7 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
         None,
         None,
         care,
+        None,
         "see the tracheostomy tab",
         note="Values on the tracheostomy tab (RS-10)",
     )
@@ -1642,11 +1849,12 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
         None,
         None,
         None,
+        None,
         "",
         note=join(
             f"At a minute with no classified device: IMV if tidal_volume_set >= {imv['tidal_volume_set_min']} mL, "
             f"pressure_control_set > {imv['pressure_control_set_above']}, or the mode is one of "
-            f"{', '.join(imv['mode_categories'])} (RS-8). Open question: see ISSUES LOG",
+            f"{', '.join(imv['mode_categories'])} (RS-8). The audit counted 1,314,028 inferred IMV rows, including 33 with a device name. Only inferred IMV appeared in 34,266 admissions. In 45 rows, set tidal volume was at least 100 mL alongside room air, nasal cannula, high-flow cannula or face mask.",
         ),
     )
     for device, mode in rs["device_modes"].items():
@@ -1655,6 +1863,7 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
             "SPECIAL",
             "(rule)",
             f"device_category {device} with no mode charted",
+            None,
             None,
             None,
             None,
@@ -1671,6 +1880,11 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
         label: "position (PO-1)"
         for label in ctx.mapping("position")["respiratory_charting"]
     }
+    audit_notes = {
+        "NIV Setting Total RR_5": "In the audit trial this last-ranked source supplied 2,169 additional rates across 395 stays. The maximum charted rate was 916.",
+        "NIV Setting Spont Exp Vt_5": "With the existing volume conversion this last-ranked source supplied 2,161 additional tidal volumes across 391 stays in the audit trial.",
+        "RT Vent On/Off": "In the audit, 58,316 of 60,101 entries shared a minute with usable charted FiO₂.",
+    }
     for label, n in sorted(rc_counts.items(), key=lambda kv: (-kv[1], kv[0])):
         if label in used:
             continue
@@ -1683,6 +1897,7 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
                 None,
                 None,
                 n,
+                None,
                 rc_stats.get((label,), ""),
                 note=elsewhere[label],
             )
@@ -1695,8 +1910,9 @@ def respiratory_support(ctx: Context) -> list[Sheet]:
                 None,
                 None,
                 n,
+                None,
                 rc_stats.get((label,), ""),
-                note=NOT_RESPIRATORY.get(label, "Not read"),
+                note=audit_notes.get(label) or NOT_RESPIRATORY.get(label, "Not read"),
             )
     return [sheet, *devices_and_modes(ctx, rs)]
 
@@ -1830,7 +2046,13 @@ def devices_and_modes(ctx: Context, rs: dict) -> list[Sheet]:
             shown(v),
             n,
             flag,
-            note="" if flag is not None else "Not read",
+            note=(
+                "The current rule counts cricothyrotomy as tracheostomy. Removing this source reduced positive flags by nine in the audit trial."
+                if v == "Cricothyrotomy"
+                else ""
+                if flag is not None
+                else "Not read"
+            ),
         )
     for label, spec in tr["respiratoryCharting"].items():
         vals = (
@@ -1878,10 +2100,10 @@ def devices_and_modes(ctx: Context, rs: dict) -> list[Sheet]:
 # medication_admin_continuous and medication_admin_intermittent
 
 ROUTE_OUTCOMES = {  # route class -> what happens to the order (MI-7 ... MI-9)
-    "no_category": "kept; a systemic route without a CLIF 2.1 category, med_route_category null",
-    "unknown": "kept; route unknown or ambiguous, med_route_category null",
-    "local": "excluded: a local route (MI-8)",
-    "continuous": "excluded: a continuous infusion, left to medication_admin_continuous (MI-9)",
+    "no_category": "Passes the route test with no CLIF category",
+    "unknown": "Passes the route test with an unknown or ambiguous route",
+    "local": "Excluded as a local route (MI-8)",
+    "continuous": "Excluded from intermittent orders by route (MI-9). Infusions come independently from infusionDrug",
 }
 UNIT_OUTCOMES = {
     "rate": "excluded: a rate, so a continuous order (MI-9)",
@@ -1919,7 +2141,11 @@ def _rules_sheet(title: str, about: str, rules, compared) -> Sheet:
         sheet.add(
             r.id,
             r.step,
-            r.result,
+            (
+                f"{r.result}. Multiply by the documented tablet count for each component dose"
+                if r.step == "3 Combination" and r.result.endswith("per tablet")
+                else r.result
+            ),
             r.pattern,
             r.reading,
             len(r.names),
@@ -1941,7 +2167,13 @@ def _names_sheet(title: str, about: str, names) -> Sheet:
         names, key=lambda n: (n.result == meds.NOT_MAPPED, n.result, -n.rows, n.raw)
     ):
         sheet.add(
-            n.shown, n.result, n.step, ", ".join(n.ids), _why(n), n.rows, note=n.notes
+            n.shown or MISSING,
+            n.result,
+            n.step,
+            ", ".join(n.ids),
+            _why(n),
+            n.rows,
+            note=n.notes,
         )
     return sheet
 
@@ -1991,6 +2223,7 @@ def medications(ctx: Context) -> tuple[list[Sheet], list]:
             i_names,
         ),
         _hicl(ctx, inter),
+        *_medication_evidence(ctx, cont, inter),
         *_routes_and_units(ctx, cont, inter, c_names),
     ]
     return sheets, c_names
@@ -2042,11 +2275,16 @@ def _continuous_categories(ctx: Context, t, names) -> Sheet:
         found = by_cat.get(cat, [])
         decision = "TO MAP, AS IS" if found else "NOT AVAILABLE"
         note = ctx.notes("medication_admin_continuous", "medications", cat)
+        if "group" in spec:
+            note = join(
+                note,
+                f"Permissible groups include {groups.get(cat)}. The configured group is {spec['group']}.",
+            )
         if spec and not found:
             note = join("Listed in the mapping, but no eICU name maps to it", note)
         sheet.add(
             cat,
-            groups.get(cat),
+            spec.get("group", groups.get(cat)),
             decision,
             patterns or None,
             ", ".join(spec.get("units", [])) or None,
@@ -2081,6 +2319,13 @@ def _intermittent_categories(ctx: Context, t, names) -> Sheet:
         for c in load_schema("medication_admin_intermittent")["columns"]
         if c["name"] == "med_category"
     )["permissible_values"]
+    retained = dict(
+        t.transform()
+        .group_by("med_category")
+        .agg(pl.col("med_name").is_null().sum())
+        .collect()
+        .iter_rows()
+    )
     codes = defaultdict(list)
     for section in ("hicl", "hicl_other_tables"):
         for cat, cs in m[section].items():
@@ -2098,8 +2343,7 @@ def _intermittent_categories(ctx: Context, t, names) -> Sheet:
                 by_cat[cat].append(n)
     sheet = Sheet(
         "med_category_intermittent",
-        "Each CLIF intermittent med_category: the name patterns and HICL codes that give it, and the orders "
-        "identified by name and by HICL code (MI-4 ... MI-6, MI-12)",
+        "Intermittent orders identified by name or HICL code. The last HICL count shows final rows after all filters and deduplication (MI-4 to MI-6, MI-12).",
         [
             "med_category",
             "med_group",
@@ -2108,7 +2352,8 @@ def _intermittent_categories(ctx: Context, t, names) -> Sheet:
             "hicl_codes",
             "names",
             "count_by_name",
-            "count_by_hicl",
+            "identified_by_hicl",
+            "final_rows_by_hicl",
             "most_frequent_names",
         ],
         vocab={
@@ -2119,6 +2364,11 @@ def _intermittent_categories(ctx: Context, t, names) -> Sheet:
     for cat in cats:
         found = by_cat.get(cat, [])
         hicl = sum(by_code[c] for c in codes.get(cat, []))
+        vetoes = [
+            f"{code} ({by_code[code]:,} orders)"
+            for code in codes.get(cat, [])
+            if code in m["continuous"]["hicl"] and by_code[code]
+        ]
         decision = "TO MAP, AS IS" if found or hicl else "NOT AVAILABLE"
         sheet.add(
             cat,
@@ -2129,8 +2379,15 @@ def _intermittent_categories(ctx: Context, t, names) -> Sheet:
             len(found),
             sum(n.rows for n in found),
             hicl,
+            retained.get(cat, 0),
             _top_names(found),
-            note=ctx.notes("medication_admin_intermittent", "drug_patterns", cat),
+            note=join(
+                ctx.notes("medication_admin_intermittent", "drug_patterns", cat),
+                "The identified count includes infusion containers excluded from final rows under HICL "
+                + ", ".join(vetoes)
+                if vetoes
+                else "",
+            ),
         )
     return sheet
 
@@ -2143,6 +2400,13 @@ def _hicl(ctx: Context, t) -> Sheet:
         for cat, cs in m[section].items()
         for c in cs
     ]
+    candidates = {4014: "doxycycline", 2871: "prednisolone"}
+    configured = {c for c, _, _ in entries}
+    entries.extend(
+        (code, cat, "candidate")
+        for code, cat in candidates.items()
+        if code not in configured
+    )
     codes = {c for c, _, _ in entries}
     infusions, combinations = (
         set(m["continuous"]["hicl"]),
@@ -2180,11 +2444,31 @@ def _hicl(ctx: Context, t) -> Sheet:
         .agg(pl.col("n").sum())
     )
 
+    orders = (
+        ctx.scan("medication")
+        .filter(pl.col("drugname").is_null())
+        .select(
+            pl.col("medicationid").cast(pl.String).alias("med_order_id"),
+            "drughiclseqno",
+        )
+    )
+    kept_counts = (
+        t.transform()
+        .filter(pl.col("med_name").is_null())
+        .join(orders, on="med_order_id", how="inner")
+        .group_by("drughiclseqno", "med_category")
+        .len()
+        .collect()
+    )
+    final = {(code, cat): n for code, cat, n in kept_counts.iter_rows()}
+
     def names_of(freq, code):
         rows = freq.filter(pl.col("drughiclseqno") == code).sort(
             "n", "drugname", descending=[True, False]
         )
-        top = [f"{shown(name)} ({n:,})" for _, name, n in rows.head(3).iter_rows()]
+        top = [
+            f"{shown(name.strip())} ({n:,})" for _, name, n in rows.head(3).iter_rows()
+        ]
         return "; ".join(top) + (
             f"; … {rows.height - 3} more" if rows.height > 3 else ""
         )
@@ -2197,12 +2481,14 @@ def _hicl(ctx: Context, t) -> Sheet:
             "drughiclseqno",
             "med_category",
             "list",
-            "nameless_orders",
+            "unnamed_orders_after_hospital_veto",
             "names_with_this_code",
+            "final_rows",
         ],
         vocab={"med_category": "medication_admin_intermittent.med_category"},
     )
     lists = {
+        "candidate": "Unmapped candidate. Confirm identity and local routes using the external name evidence.",
         "hicl": "named with this code in the medication table",
         "hicl_other_tables": "named only in admissionDrug and allergy (MI-12)",
     }
@@ -2218,24 +2504,157 @@ def _hicl(ctx: Context, t) -> Sheet:
             )
         if code in combinations:
             notes.append(
-                "A combination product: each order is output once for each of its categories, with no dose "
-                "(MI-11)"
+                "Each component is identified separately. A nameless order lacks a named tablet strength (MI-11)."
             )
         if code in infusions:
             notes.append(
                 f"Not mapped: listed under {cat}, but also under continuous.hicl, so its nameless orders are "
-                "taken as infusion bags, which belong to medication_admin_continuous, and are left out (MI-9)"
+                "excluded as infusion containers (MI-9). The continuous table reads infusionDrug independently."
             )
-        freq = named if section != "hicl_other_tables" else other
+        freq = named if section == "hicl" else other
         sheet.add(
             code,
-            NO_MAPPING if code in infusions else cat,
+            NO_MAPPING if code in infusions or section == "candidate" else cat,
             section + ("; continuous.hicl" if code in infusions else ""),
             int(kept["n"].sum()),
             names_of(freq, code),
-            note=join(*notes),
+            final.get((code, cat), 0),
+            note=join(
+                *notes, f"Candidate category {cat}" if section == "candidate" else ""
+            ),
         )
     return sheet
+
+
+def _medication_evidence(ctx, cont, inter):
+    mapping = inter.mapping
+    rules = Sheet(
+        "med_order_rules",
+        "Downstream intermittent eligibility and dispensing rules. Counts are identified order–category pairs satisfying each test before exclusions and may overlap.",
+        ["field", "source_value", "current_rule", "matching_pairs"],
+    )
+    tests = []
+
+    def add(field, value, rule, expr):
+        tests.append(expr.fill_null(False).sum().alias(str(len(tests))))
+        rules.add(field, value, rule, None)
+
+    for label in mapping["continuous"]["frequencies"]:
+        add(
+            "frequency",
+            label,
+            "Exclude continuous frequency",
+            _norm("frequency") == label,
+        )
+    for cat, limit in mapping["continuous"]["max_bolus_dose"].items():
+        mass = pl.col("_unit").replace_strict(
+            {"mg": 1.0, "mcg": 0.001, "g": 1000.0},
+            default=None,
+            return_dtype=pl.Float64,
+        )
+        threshold = limit["max"] * {"mg": 1.0, "mcg": 0.001, "g": 1000.0}[limit["unit"]]
+        add(
+            "max_bolus_dose",
+            cat,
+            f"Exclude parsed single-agent mass doses above {limit['max']} {limit['unit']}",
+            (pl.col("med_category") == cat)
+            & pl.col("_parsed")
+            & ~pl.col("_combo")
+            & (pl.col("_number") * mass > threshold),
+        )
+    cc = mapping["catheter_clearance"]
+    add(
+        "catheter_clearance",
+        cc["med_category"],
+        f"Exclude unless a single-agent dose exceeds {cc['max']} {cc['unit']}. Count excludes orders already local by route.",
+        (pl.col("med_category") == cc["med_category"])
+        & pl.col("_local")
+        & (pl.col("_route") != "local"),
+    )
+    for source_field, labels in mapping["dispensing"].items():
+        for label in labels:
+            add(
+                source_field,
+                label,
+                "Label dispensing if the order survives",
+                _norm(source_field) == label,
+            )
+    counts = inter.annotated().select(tests).collect().row(0)
+    for row, count in zip(rules.rows, counts, strict=True):
+        row[3] = count
+
+    coverage = Sheet(
+        "med_hicl_coverage",
+        "Coverage of all noncancelled unnamed inpatient orders before hospital and infusion exclusions.",
+        ["code_status", "distinct_codes", "orders"],
+        review=False,
+    )
+    codes = {
+        code
+        for section in ("hicl", "hicl_other_tables")
+        for values in mapping[section].values()
+        for code in values
+    }
+    code = pl.col("drughiclseqno")
+    counts = (
+        ctx.scan("medication")
+        .filter(pl.col("drugname").is_null() & (pl.col("drugordercancelled") == "No"))
+        .group_by(
+            pl.when(code.is_null())
+            .then(pl.lit("Missing"))
+            .when(code.is_in(sorted(codes)))
+            .then(pl.lit("Configured"))
+            .otherwise(pl.lit("Unlisted"))
+            .alias("status")
+        )
+        .agg(code.drop_nulls().n_unique(), pl.len())
+        .sort("status")
+        .collect()
+    )
+    for row in counts.iter_rows():
+        coverage.add(*row)
+
+    rates = Sheet(
+        "med_infusion_rates",
+        "All final rows and positive doses by drug and unit. The distribution uses positive doses only. P05 and P95 are the 5th and 95th percentiles.",
+        [
+            "med_category",
+            "med_dose_unit",
+            "all_rows",
+            "positive_rows",
+            "minimum",
+            "p05",
+            "median",
+            "p95",
+            "maximum",
+        ],
+        review=False,
+    )
+    dose = pl.col("med_dose").filter(pl.col("med_dose") > 0)
+    groups = ["med_category", "med_dose_unit"]
+    counts = (
+        cont.transform()
+        .group_by(groups)
+        .agg(
+            pl.len(),
+            dose.len().alias("positive_rows"),
+            dose.min().alias("min"),
+            dose.quantile(0.05).alias("p05"),
+            dose.median().alias("median"),
+            dose.quantile(0.95).alias("p95"),
+            dose.max().alias("max"),
+        )
+        .sort(groups)
+        .collect()
+    )
+    for row in counts.iter_rows():
+        note = ""
+        if row[:2] == ("fentanyl", "mcg/kg/min"):
+            note = "Check the recorded unit. The audit found 540 entries above 5 mcg/kg/min. See ISSUES LOG (MC-7)."
+        elif row[1] == "ml/hr":
+            note = "Pump volume requires a documented concentration to calculate active drug mass (MC-11)."
+        rates.add(*row, note=note)
+    return [rules, coverage, rates]
 
 
 def _routes_and_units(ctx: Context, cont, inter, c_names) -> list[Sheet]:
@@ -2250,14 +2669,25 @@ def _routes_and_units(ctx: Context, cont, inter, c_names) -> list[Sheet]:
             .str.to_lowercase()
             .alias("unit"),
         )
-        .agg(pl.len().alias("n"))
+        .agg(
+            pl.len().alias("n"),
+            (pl.col("_combo") & pl.col("med_dose").is_not_null())
+            .sum()
+            .alias("calculated"),
+            (
+                pl.col("_range_end").is_not_null()
+                & ~pl.col("_unit").is_in(["rate", "unparsed"])
+            )
+            .sum()
+            .alias("range_withheld"),
+        )
         .collect(engine="streaming")
     )
     clif_routes = set(inter.clif_routes)
     routes = Sheet(
         "med_route_category",
         "medication.routeadmin (trimmed, spaces collapsed, lower case) → med_route_category, or the class "
-        "that keeps or excludes the order; count = identified orders (MI-7 ... MI-9)",
+        "tested before other exclusions. Counts are identified order–category pairs (MI-7 ... MI-9)",
         ["routeadmin", "count", "med_route_category", "outcome"],
         vocab={
             "med_route_category": "medication_admin_intermittent.med_route_category"
@@ -2288,15 +2718,23 @@ def _routes_and_units(ctx: Context, cont, inter, c_names) -> list[Sheet]:
     units = Sheet(
         "med_dose_unit",
         "Dose units: the unit in an infusion name's trailing parentheses (continuous, count = rows of mapped "
-        "names) and the unit in an order's dosage (intermittent, count = identified orders) → med_dose_unit, "
-        "re-spelled, never converted (MC-6, MI-10)",
-        ["table", "eicu_unit", "count", "med_dose_unit", "outcome"],
+        "names) and the unit in an order's dosage (intermittent, counts are identified order–category pairs). "
+        "Ranges withhold dose and unit. Known combination tablet strengths yield component mg (MC-6, MI-10)",
+        [
+            "table",
+            "eicu_unit",
+            "count",
+            "med_dose_unit",
+            "outcome",
+            "component_mg_calculated",
+            "listed_unit_range_withheld",
+        ],
     )
     by_unit = defaultdict(int)
     for n in c_names:
         if n.result == meds.NOT_MAPPED:
             continue
-        found = re.search(UNIT_IN_NAME, n.raw)
+        found = re.search(UNIT_IN_NAME, n.raw or "")
         by_unit[found.group(1).strip() if found else None] += n.rows
     dose_units = cont.mapping["dose_units"]
     for unit, n in sorted(by_unit.items(), key=lambda kv: (-kv[1], str(kv[0]))):
@@ -2316,6 +2754,8 @@ def _routes_and_units(ctx: Context, cont, inter, c_names) -> list[Sheet]:
             "(none)" if unit is None else unit or "()",
             n,
             *out,
+            None,
+            None,
         )
     for unit in dose_units:
         if unit not in by_unit:
@@ -2324,18 +2764,31 @@ def _routes_and_units(ctx: Context, cont, inter, c_names) -> list[Sheet]:
                 unit,
                 0,
                 dose_units[unit],
-                "mapped; not used by any mapped name",
+                "Mapped spelling absent from mapped names",
+                None,
+                None,
             )
     counts = dict(a.group_by("unit").agg(pl.col("n").sum()).iter_rows())
+    calculated = {
+        unit: (calc, ranges)
+        for unit, calc, ranges in a.group_by("unit")
+        .agg(pl.col("calculated", "range_withheld").sum())
+        .iter_rows()
+    }
     spec = m["dose_units"]
     for unit, value in spec["map"].items():
-        outcome = UNIT_OUTCOMES.get(value, "mapped")
+        outcome = UNIT_OUTCOMES.get(
+            value, "Normalized for a single dose. Ranges withhold dose and unit."
+        )
+        if value in m["combinations"]["tablet_units"]:
+            outcome += " Known combination tablet strengths yield component mg."
         units.add(
             "medication_admin_intermittent",
             unit,
             counts.get(unit, 0),
             value if value not in UNIT_OUTCOMES else None,
             outcome,
+            *calculated.get(unit, (0, 0)),
         )
     other = sum(n for u, n in counts.items() if u and u not in spec["map"])
     units.add(
@@ -2344,6 +2797,8 @@ def _routes_and_units(ctx: Context, cont, inter, c_names) -> list[Sheet]:
         other,
         None,
         UNIT_OUTCOMES[spec["default"]],
+        0,
+        0,
     )
     units.add(
         "medication_admin_intermittent",
@@ -2351,6 +2806,8 @@ def _routes_and_units(ctx: Context, cont, inter, c_names) -> list[Sheet]:
         counts.get(None, 0) + counts.get("", 0),
         None,
         UNIT_OUTCOMES[spec["missing"]],
+        0,
+        0,
     )
     return [routes, units]
 
@@ -2566,10 +3023,20 @@ def microbiology(ctx: Context) -> list[Sheet]:
         if v in mc["not_cultures"]:
             note = join(
                 note,
-                f"Not read at {', '.join(mc['not_cultures'][v])}: a urinary antigen test, not a culture (MB-8). "
-                "Open question: see ISSUES LOG",
+                f"Excluded at {', '.join(mc['not_cultures'][v])} as presumed urinary antigen testing (MB-8). "
+                "The test method is unavailable. See ISSUES LOG",
             )
-        if v in by_fluid or by_fluid:
+        if v == "Other":
+            note = join(
+                note,
+                "The category stays empty. Of 1,561 organism IDs, 166 link to 1,867 final susceptibility results (MS-6)",
+            )
+        if cat == "bacteria_other":
+            note = join(
+                note,
+                "The category spans two groups in the final data. There are 354 respiratory flora rows and 37 in the bacteria_other group. CLIF checks for one group per category (MB-7)",
+            )
+        if by_fluid:
             note = join(
                 note, ctx.notes("microbiology_culture", "groups_by_fluid", v, head=True)
             )
@@ -3019,31 +3486,34 @@ def fixed_values(ctx: Context) -> list[Sheet]:
 def issues_sheet(c_names) -> Sheet:
     sheet = Sheet(
         "ISSUES LOG",
-        "Decisions still open, for the reviewer's view and the project owner's decision",
-        ["table", "decision", "issue", "current"],
+        "Start with First, then Next. Project team covers data handling and release decisions.",
+        ["priority", "decision", "issue", "current", "table"],
     )
-    for row in yaml.safe_load(ISSUES.read_text()):
-        sheet.add(
-            row["table"],
-            row["decision"],
-            row["issue"],
-            row["current"],
-            note=where(row["decision"]),
-        )
+    rows = yaml.safe_load(ISSUES.read_text())
     results = {meds.base_name(n.raw): n.result for n in c_names}
     for text, names in meds.QUESTIONS:
-        current = "; ".join(
-            f'"{name}" → {results.get(name, "not in eICU")}' for name in names
+        current = ". ".join(
+            f"“{name}” maps to {results[name]}"
+            if name in results
+            else f"“{name}” is absent"
+            for name in names
         )
+        rows.append(
+            {
+                "priority": "Next",
+                "decision": "MC-2, MC-21",
+                "issue": text,
+                "current": current + ".",
+                "table": "medication_admin_continuous",
+                "key": names[0],
+            }
+        )
+    priorities = ["First", "Next", "Project team"]
+    for row in sorted(rows, key=lambda r: priorities.index(r["priority"])):
         sheet.add(
-            "medication_admin_continuous",
-            "MC-2, MC-21",
-            text,
-            current,
-            note=join(
-                where("MC-2, MC-21"),
-                "Also on the med_rules_continuous and med_names_continuous tabs",
-            ),
+            *(row[col] for col in sheet.columns),
+            note=where(row["decision"]),
+            key=row["key"],
         )
     return sheet
 
@@ -3066,283 +3536,52 @@ def where(decisions: str) -> str:
 # The workbook
 
 
-def _value(v):
-    if isinstance(v, list | tuple):
-        v = ", ".join(map(str, v))
-    if isinstance(v, str):
-        from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-
-        return ILLEGAL_CHARACTERS_RE.sub("", v)[:32_000]
-    return v
-
-
 def write(
     out: Path, issues: Sheet, sheets: list[Sheet], vocab: dict, version: str
 ) -> None:
-    import datetime
+    import hashlib
 
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Font, PatternFill
-    from openpyxl.utils import get_column_letter, quote_sheetname
-    from openpyxl.worksheet.datavalidation import DataValidation
+    from mapping_review import write_workbook
 
-    font, bold = Font(name="Arial", size=10), Font(name="Arial", size=10, bold=True)
-    title_font = Font(name="Arial", size=14, bold=True)
-    header_fill = PatternFill("solid", fgColor="D9E1F2")
-    input_fill = PatternFill("solid", fgColor="FFF2CC")
-    wrap, top = Alignment(wrap_text=True, vertical="top"), Alignment(vertical="top")
-
-    wb = Workbook()
-    readme = wb.active
-    readme.title = "README"
-    tabs = [issues, *sheets]
-    written = {}
-
-    def dropdown(ws, formula, ref):
-        dv = DataValidation(
-            type="list", formula1=formula, allow_blank=True, showErrorMessage=False
-        )
-        dv.add(ref)
-        ws.add_data_validation(dv)
-
-    lists = {}
-    for sheet in tabs:
-        ws = wb.create_sheet(sheet.title)
-        headers = [*sheet.columns, *REVIEW]
-        ws.append(headers)
-        for row in sheet.rows:
-            ws.append(
-                [
-                    *(_value(v) for v in row),
-                    "pending" if sheet.review else None,
-                    None,
-                    None,
-                ]
-            )
-        n, last = len(sheet.rows), get_column_letter(len(headers))
-        ai = len(sheet.columns) + 1
-        for c, h in enumerate(headers, 1):
-            cell = ws.cell(1, c)
-            cell.font, cell.fill, cell.alignment = bold, header_fill, wrap
-            values = [
-                len(str(r[c - 1]))
-                for r in sheet.rows[:2000]
-                if c <= len(r) and r[c - 1] is not None
-            ]
-            values.sort()
-            typical = values[int(len(values) * 0.9)] if values else 0
-            width = {ai: 60, ai + 1: 16, ai + 2: 40, ai + 3: 14}.get(
-                c, min(max(len(h) + 2, typical + 2, 8), 50)
-            )
-            ws.column_dimensions[get_column_letter(c)].width = width
-        for r in ws.iter_rows(min_row=2, max_row=n + 1):
-            for cell in r:
-                cell.font = font
-                if (
-                    cell.data_type == "f"
-                ):  # a value that starts with "=" is text, not a formula
-                    cell.data_type = "s"
-                if isinstance(cell.value, int) and not isinstance(cell.value, bool):
-                    cell.number_format = "#,##0"
-                cell.alignment = (
-                    wrap if cell.column == ai or sheet.title == "ISSUES LOG" else top
-                )
-                if cell.column > ai:
-                    cell.fill = input_fill
-        ws.freeze_panes = "B2"
-        ws.auto_filter.ref = f"A1:{last}{n + 1}"
-        if n:
-            status = get_column_letter(ai + 1)
-            dropdown(ws, '"' + ",".join(STATUSES) + '"', f"{status}2:{status}{n + 1}")
-            for col, name in sheet.vocab.items():
-                lists.setdefault(name, vocab[name])
-                letter = get_column_letter(sheet.columns.index(col) + 1)
-                dropdown(
-                    ws, name, f"{letter}2:{letter}{n + 1}"
-                )  # the list's range, set below
-        written[sheet.title] = (ws, n, get_column_letter(ai + 1))
-
-    # The dropdown lists, on a hidden sheet
-    ls = wb.create_sheet("lists")
-    ranges = {}
-    for j, (name, values) in enumerate(lists.items(), 1):
-        letter = get_column_letter(j)
-        ls.cell(1, j, name).font = bold
-        for i, v in enumerate(values, 2):
-            ls.cell(i, j, v).font = font
-        ranges[name] = f"lists!${letter}$2:${letter}${len(values) + 1}"
-    ls.sheet_state = "hidden"
-    for ws, _, _ in written.values():
-        for dv in ws.data_validations.dataValidation:
-            if dv.formula1 in ranges:
-                dv.formula1 = ranges[dv.formula1]
-
-    # README
-    readme.column_dimensions["A"].width = 26
-    readme.column_dimensions["B"].width = 95
-    for col in "CDEFG":
-        readme.column_dimensions[col].width = 14
-    row = 1
-
-    def line(a=None, b=None, *, style=font, b_style=None, fill=None):
-        nonlocal row
-        for col, v, s in ((1, a, style), (2, b, b_style or font)):
-            cell = readme.cell(row, col, v)
-            cell.font, cell.alignment = s, wrap
-            if fill is not None and v is not None:
-                cell.fill = fill
-        row += 1
-
-    def heading(text):
-        nonlocal row
-        row += 1
-        line(text, style=Font(name="Arial", size=11, bold=True))
-
-    line("eICU-CRD v2.0 → CLIF 2.1 mapping review", style=title_font)
-    line(
-        "Version",
-        f"{version}, generated {datetime.date.today().isoformat()} by scripts/mapping_spreadsheet.py",
-    )
-    line(
-        "What this is",
-        "Every mapping of the eICU-to-CLIF pipeline, laid out like the CLIF-MIMIC project's MIMIC-to-CLIF "
-        "Mapping Spreadsheet. Each row is an eICU source value or item, the CLIF value the pipeline gives it, "
-        "and how often it occurs in eICU-CRD v2.0. Values the pipeline leaves out are listed too (NO MAPPING), "
-        "and CLIF categories that no eICU value gives (NOT AVAILABLE).",
-    )
-    line(
-        "Data",
-        "Counts are rows of the eICU table named on the row unless the column says otherwise (unit stays, "
-        "hospitalizations, orders). The workbook holds eICU-CRD values and counts: share it only with people "
-        'credentialed for eICU-CRD on PhysioNet. Text after a standalone "per" in an eICU free-text value is '
-        "withheld, as it can name a clinician (MC-2); route texts, which come from the mapping files, and "
-        'reported lab units ("per cmm") are shown in full.',
-    )
-    heading("How to review")
-    steps = [
-        "Work through the tabs listed below; ISSUES LOG first, which lists the decisions still open.",
-        'On each row, check the CLIF value (the columns before "AI note") against the eICU value and its count.',
-        "Set status: validated if you agree, change requested if you do not, needs discussion if unsure.",
-        "Write what should change, and why, in note, and your initials in reviewer.",
-        (
-            "The yellow columns (status, note, reviewer) are yours to edit. Editing a mapping column does not "
-            "change the pipeline: the project owner applies agreed changes to the mapping files. If you pick a "
-            "different value from a mapping column's dropdown, also set status to change requested."
-        ),
-        'Tabs marked "Reference" (med_names_*) list every drug name for lookup; flag a name only if it is wrong.',
-    ]
-    for i, s in enumerate(steps, 1):
-        line(f"Step {i}", s)
-    heading("Example (two filled-in rows of the discharge tab)")
-    example = [
-        "hospitaldischargelocation",
-        "discharge_category",
-        "status",
-        "note",
-        "reviewer",
-    ]
-    for c, v in enumerate(example, 1):
-        cell = readme.cell(row, c, v)
-        cell.font, cell.fill = bold, header_fill
-    row += 1
-    for values in (
-        [
-            "Nursing Home",
-            "Skilled Nursing Facility (SNF)",
-            "validated",
-            "Agree: CLIF 2.1 has no nursing-home category.",
-            "AB",
-        ],
-        [
-            "Rehabilitation",
-            "Acute Inpatient Rehab Facility",
-            "change requested",
-            "Should be … because …",
-            "AB",
-        ],
+    # Include the actual review implementation, not just the mapping revision.
+    digest = hashlib.sha256()
+    for source in (
+        Path(__file__),
+        SCRIPTS / "mapping_review.py",
+        Path(meds.__file__),
+        ISSUES,
+        meds.REPO / "DECISIONS.md",
     ):
-        for c, v in enumerate(values, 1):
-            cell = readme.cell(row, c, v)
-            cell.font, cell.alignment = font, wrap
-            if c >= 3:
-                cell.fill = input_fill
-        row += 1
-    heading("Columns")
-    columns = [
-        (
-            "AI note",
-            (
-                "The notes recorded with the mapping (reasons, source counts, decision IDs such as H-3 that "
-                "refer to DECISIONS.md in the repository), and flags from the AI that drafted this sheet."
-            ),
-        ),
-        (
-            "status",
-            "pending until reviewed; then validated, change requested or needs discussion.",
-        ),
-        ("note", "Your comments."),
-        ("reviewer", "Your initials (left blank)."),
-        (
-            "decision",
-            "How the pipeline uses an item, in the CLIF-MIMIC sheet's vocabulary (below).",
-        ),
-        (
-            "count",
-            "How often the value or item occurs in eICU-CRD v2.0; count_read: rows in the units read.",
-        ),
-        (
-            "value_instances",
-            (
-                "The values as numbers: Min, 1st percentile, Median, 99th percentile and Max; for "
-                "text, the most frequent values with their counts. On labs, after conversion to target_uom."
-            ),
-        ),
-        ("uom_instances", "The reported units (lower case) with their counts."),
-        (
-            "rule (med_* tabs)",
-            (
-                "C-### and I-### identify the drug-name rules; a drug name's rules tell which "
-                "rules decided it."
-            ),
-        ),
-    ]
-    for a, b in columns:
-        line(a, b, style=bold)
-    heading("Decision values")
-    for a, b in DECISIONS.items():
-        line(a, b, style=bold)
-    heading("Tabs and progress")
-    headers = ["tab", "what it maps", "rows", *STATUSES]
-    for c, v in enumerate(headers, 1):
-        cell = readme.cell(row, c, v)
-        cell.font, cell.fill = bold, header_fill
-    row += 1
-    for sheet in tabs:
-        ws, n, status = written[sheet.title]
-        name = quote_sheetname(sheet.title)
-        readme.cell(row, 1, sheet.title).font = font
-        cell = readme.cell(
-            row, 2, ("Reference: " if not sheet.review else "") + sheet.about
-        )
-        cell.font, cell.alignment = font, wrap
-        cells = [f"=ROWS({name}!${status}$2:${status}${n + 1})"] + [
-            f'=COUNTIF({name}!${status}$2:${status}${n + 1},"{s}")' for s in STATUSES
-        ]
-        for c, f in enumerate(cells, 3):
-            cell = readme.cell(row, c, f if n else 0)
-            cell.font, cell.number_format = font, "#,##0"
-        row += 1
-    readme.freeze_panes = "A2"
-    wb.calculation.fullCalcOnLoad = True
-    out.parent.mkdir(parents=True, exist_ok=True)
-    wb.save(out)
+        digest.update(source.read_bytes())
+    write_workbook(
+        out,
+        issues,
+        sheets,
+        vocab,
+        f"Mapping {version}. Review {digest.hexdigest()[:12]}",
+        DECISIONS,
+    )
 
 
 def main(argv=None) -> int:
+    from tempfile import TemporaryDirectory
+
+    from mapping_review import check_destination
+
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--config", type=Path, default=meds.REPO / "config.yaml")
+    parser.add_argument("--output", type=Path, help="Path to a new .xlsx review")
+    parser.add_argument(
+        "--replace-unreviewed",
+        action="store_true",
+        help="Replace an existing worksheet only if its response fields are untouched",
+    )
     args = parser.parse_args(argv)
     ctx = Context(load_config(args.config))
+    out = (
+        args.output or ctx.config.output_path / "review" / "eicu_to_clif_mappings.xlsx"
+    )
+    check_destination(out, args.replace_unreviewed)
     med_sheets, c_names = medications(ctx)
     sheets = [
         *demographics(ctx),
@@ -3362,8 +3601,12 @@ def main(argv=None) -> int:
         *fixed_values(ctx),
     ]
     issues = issues_sheet(c_names)
-    out = ctx.config.output_path / "review" / "eicu_to_clif_mappings.xlsx"
-    write(out, issues, sheets, vocabularies(), meds._version())
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=out.parent) as scratch:
+        new = Path(scratch) / out.name
+        write(new, issues, sheets, vocabularies(), meds._version())
+        check_destination(out, args.replace_unreviewed)
+        new.replace(out)
     print(f"wrote {out}: {len(sheets) + 1} tabs and README")
     for s in [issues, *sheets]:
         print(f"  {s.title}: {len(s.rows):,} rows")

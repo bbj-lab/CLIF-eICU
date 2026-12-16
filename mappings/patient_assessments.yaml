@@ -184,7 +184,7 @@ assessments:
   - table: nurseCharting # 2,410,507 rows at 112 hospitals
     label: Pain Score/Goal
     name: Pain Score
-    scale: { label: Pain Assessment, name: Value } # the tool, charted at 13 hospitals
+    scale: { label: Pain Assessment, name: Value } # 1 hospital names a tool, 12 supply only placeholders
     by_scale:
       "0-10": { category: NRS, values: &pain { number: true, exclude: ["-1"] } } # 122,815
       CPOT - Adult Critical Care: { category: cpot_total, values: *pain } # 69,807

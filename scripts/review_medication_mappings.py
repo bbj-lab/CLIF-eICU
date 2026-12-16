@@ -60,7 +60,7 @@ READINGS = {
     r"\bd ?\d": 'a word beginning "d" and a digit, with or without a space: "d5", "d 5", "d10", "d50"',
     r"\b\d+d\b": 'a number followed by "d", as a word: "5d", "10d"',
     r"(?<![a-z])ns": '"ns" not preceded by a letter: "ns", "nss", "0.9ns", "1/2ns", but not the "ns" of "insulin"',
-    r"\b0?\.\d+ ?%": 'a decimal percentage: "0.9%", ".9%", "0.45 %"',
+    r"\b0?\.\d+ ?%": 'a decimal percentage starting at a word boundary, e.g. "0.9%" or "0.45 %". A separate rule covers standalone ".9%"',
     r"^0\.9 ?w": 'a name beginning "0.9w" or "0.9 w"',
     r"\bd\d+ ?n\b": '"d", a number and "n", as a word: "d5n", "d5 n"',
     r"\bd\d+ ?(lr|rl)": 'a word beginning "d", a number, then "lr" or "rl": "d5lr", "d5 rl"',
@@ -81,18 +81,15 @@ EXCLUDED = {
 QUESTIONS = [
     (
         (
-            "Saline carrier lines that name the drug they carry are not mapped, as the rate may be the "
-            "carrier's or the mixture's ('nss carrier heparin', 'nss carrier lasix', 'nss w/ protonix': "
-            "exceptions, step 1 of 'Continuous rules'). 'nss carrier for prima' (Primacor, i.e. milrinone?) "
-            "is mapped to sodium_chloride. Should it be not mapped like the others?"
+            "Should “nss carrier for prima” be excluded like other named carrier lines? "
+            "The rate may describe the carrier or the mixture. The meaning of “prima” is uncertain."
         ),
         ["nss carrier for prima"],
     ),
     (
         (
-            "Saline with additives is mapped to sodium_chloride ('ns + 20 kcl', 'nss w/ mvi'), so 'nss w/ mg' "
-            "is sodium_chloride, while magnesium premixes such as 'ns w/5g mag sulfate' are magnesium_sulfate. "
-            "Is sodium_chloride right for 'nss w/ mg'?"
+            "Should “nss w/ mg” be treated as saline with an additive, a magnesium infusion "
+            "or an ambiguous entry that should be excluded?"
         ),
         ["nss w/ mg", "ns w/5g mag sulfate"],
     ),

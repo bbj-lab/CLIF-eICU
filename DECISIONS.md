@@ -85,6 +85,19 @@ Also of note:
   under 18, including 18 at age 0, are kept against the ETL guide. Code that
   assumes adults must filter on `age_at_admission`.
 
+## Open release decisions
+
+- **Lab value standardization (L-9).** The numeric field is already converted
+  to the CLIF reference unit. The reported text keeps the source magnitude,
+  which differs from the numeric magnitude in 359,366 final rows. The proposed
+  change would convert the text to the reference unit and preserve inequality
+  signs. Raw text and source units would need separate provenance if retained.
+- **Use of proxy tables (MI-2, DX-1, DX-6).** The current build exports eICU
+  pharmacy order and dispensing records under the CLIF intermittent
+  administration table name, and ICU problem-list codes under the CLIF
+  hospital diagnosis table name. Whether a strict CLIF export should exclude
+  these tables and offer the proxy products separately is open.
+
 ## G: General
 
 **G-1 Target vocabulary (Adopted, 2026-12-01).** CLIF 2.1 as defined by clifpy's
@@ -277,6 +290,12 @@ Rehab Facility; `Other Hospital` → Acute Care Hospital; `Death` → Expired;
 (2026-12-02):_ the 1,697 hospitalizations with an empty discharge location had
 been `Other`, because the empty string was not read as missing; they are now
 `Missing` (G-8), and `Other` holds 14,388.
+
+eICU's hospital discharge field has no explicit LTACH value. In
+`carePlanGeneral`, "Long term care facility" is a proposed destination, with
+987 entries across 285 hospitalizations. Recorded hospital dispositions
+include skilled nursing (86), rehabilitation (79), death (28), other hospital
+(25) and home (23). The plan leaves the LTACH category unsupported.
 
 **H-5 Source anomalies kept (Adopted).** Thirteen hospital stays end before they
 start in the source data. They are kept as recorded, and validation reports them
@@ -537,6 +556,9 @@ canonical reference unit (e.g. `mg/dl`, `10^3/ul`, `(no units)`).
 - Ionized calcium: mmol/L ×4.008 and mEq/L ×2.004 → mg/dL. Values reported as
   mg/dL but below 2.5 (impossible in mg/dL) are treated as mmol/L. The converted
   1st–99th percentile is 3.1–6.2 mg/dL.
+- Potassium and bicarbonate reported as `meq/ml` are read as mEq/L, with a
+  factor of 1. This assumes a source label error. The source medians are 3.9
+  for potassium (2,768 rows) and 25 for bicarbonate (1,795 rows).
 - Excluded as not plausible for the lab:
     - Total CO2 reported in mm(hg) (3,806 rows; pCO2 values), and Total CO2 drawn
       with a blood gas (L-6)
@@ -552,6 +574,12 @@ counts (1000/uL, TH/uL, THOU/MM3) map to the `*_absolute` categories in 10^3/µL
 (about 1,500 rows). Blank, "10", "x 10" and "ug/l" units are ambiguous and
 excluded (about 29,000 rows, mostly basophils).
 
+_Open._ Four excluded groups have a same-minute WBC count for every result,
+and all results are at or below that WBC count. The groups are lymphocytes
+(707) and monocytes (709) with `x 10`, and eosinophils (722) and basophils (847)
+with `10`. This is evidence for reviewing them as possible absolute counts.
+The units still need confirmation.
+
 **L-6 Bicarbonate is the chemistry value (Adopted, amended 2026-12-02; the Total
 CO2 rule approved 2026-12-03).** CLIF's 2.1.1 mCIDE describes `bicarbonate` as
 "bicarbonate from BMP (sometimes reported out as CO2) not from ABG/VBG". Its name
@@ -566,12 +594,11 @@ blood-gas HCO3.
 - `Total CO2` is read only when no pH, paO2 or paCO2 was drawn in the same unit
   stay at the same minute (`not_drawn_with` in `mappings/labs.yaml`). eICU uses
   the name for two values: the chemistry CO2 and the blood-gas analyser's
-  calculated total CO2. Of 184,103 Total CO2 draws, 58,921 have no blood gas at
-  that minute and are kept (58,729 rows after unit and revision rules); 125,182
-  come with one and are excluded. In 78.7% of the 23,321 excluded draws that also
-  have a chemistry panel and an HCO3, Total CO2 equals HCO3 + 0.0307 × paCO2
-  within 0.5 mmol/L, the blood-gas formula, so even those are mostly the
-  analyser's value.
+  calculated total CO2. Of 185,611 source rows, 181,805 pass the unit filter
+  and 58,729 survive all filters and deduplication. In the original draw
+  profile, 125,182 of 184,103 draws coincided with a blood gas. Among the
+  23,321 excluded draws that also have a chemistry panel and an HCO3, 78.7%
+  match the blood-gas formula (HCO3 + 0.0307 × paCO2) within 0.5 mmol/L.
 
 Bicarbonate now covers 159,165 of 166,355 hospitalizations. _Found by:_ checking
 the audit of the earlier attempt, which noted the mCIDE's ABG/VBG exclusion.
@@ -591,6 +618,13 @@ no specimen type.
 (e.g. `<0.01`), in the reported unit. `lab_value_numeric` is its number converted
 to `reference_unit`; for censored results this is the bound (`<0.01` ng/mL → 10
 ng/L). `lab_specimen_category` = `blood/plasma/serum` for all mapped labs.
+
+_Open._ The CLIF 2.1 ETL guide calls for the text and numeric values to use the
+reference unit. In the current output, 359,366 rows give different magnitudes
+in the text and numeric fields, and the text in 58,111 of those rows contains
+an inequality sign. For example, `<0.01` ng/mL currently produces text
+`<0.01`, numeric 10 and reference unit ng/L. The proposed text is `<10`
+ng/L alongside the existing numeric 10.
 
 **L-10 No range filtering (Adopted).** As V-5. Validation reports values outside
 clifpy's outlier ranges, which exist for 7 lab categories.
@@ -972,8 +1006,11 @@ the row is:
 - "eICU dispensing record (administration not recorded)" (MI-14).
 
 _Why:_ eICU records what was ordered, not what was given or when. `given` would
-claim an administration that eICU does not record. _Consequence:_ each row is an
-order start. A scheduled order such as q6h appears once, at its start.
+claim an administration that eICU does not record. _Consequence._ A scheduled
+order such as q6h appears once, at its recorded start. The current output
+contains 772,496 ordinary order starts, 565,463 PRN order starts and 65,403
+dispensing records. Use of these data as observed treatment receipt, actual
+administration timing or cumulative administered dose is unsupported.
 _Rejected:_
 
 - `given` on every row, as the earlier attempt did;
@@ -1074,8 +1111,9 @@ most of which have a known drug and dose.
 - _Local routes:_ 16,790 rows are excluded: topical, eye and ear, vaginal,
   catheter lock, irrigation, neuraxial, intra-articular. Most are alteplase
   (8,556) and nystatin (4,360).
-- _Catheter clearance:_ 9,689 alteplase orders are excluded: 7,499 at ≤ 4 mg
-  (Cathflo is 2 mg per lumen) and 2,190 without a dose in mg.
+- _Catheter clearance._ The current rule excludes 9,852 identified alteplase
+  order–category pairs after the local-route check. It excludes doses at or
+  below 4 mg and rows without a usable dose in mg.
 - _Kept:_ 1,382 alteplase orders above 4 mg, most often 10, 100 or 81 mg. They
   give 1,258 output rows in 867 hospitalizations.
 
@@ -1112,9 +1150,12 @@ their key now take their place (MI-15). Some of the 529 may be mcg doses entered
 as mg; the order does not tell the two apart.
 
 **MI-10 Doses as written (Approved, 2026-12-02).** `med_dose` and `med_dose_unit`
-are taken from `dosage` when it is one number and a listed unit, e.g. "1,000 MG"
-→ 1000 mg. Units are re-spelled (gm → g, tab(s) → tab, ea → each) but never
-converted; 41 unit spellings are listed.
+for a single-ingredient product come from a single number and a listed unit in
+`dosage`. For example, "1,000 MG" becomes 1000 mg. The 41 listed unit spellings
+are normalized without changing the magnitude. Known-strength combination
+tablets are handled separately under MI-11. Before final filtering, 62,076
+identified order–category pairs have a range with a listed unit. The parser
+leaves both the numerical dose and unit empty for these ranges.
 
 Doses are null in 350,119 output rows (24.9%; validation warns):
 
@@ -1135,7 +1176,8 @@ component. In total, 89,164 orders give 126,884 component rows.
 
 - A dose of n tablets of a name that states its strengths becomes n × each
   component's strength. For example, 2 tablets of Percocet 5/325 → acetaminophen
-  650 mg and oxycodone 10 mg (14 names).
+  650 mg and oxycodone 10 mg (14 names). This calculation applies to 49,909
+  identified order–category pairs before final filtering.
 - Every other dose of a combination product is null: names without strengths
   ("PERCOCET"), other units, and the 11 nameless combination codes.
 
@@ -1164,8 +1206,16 @@ Without this step, 64 CLIF categories would have no rows. _Caveat:_ the names
 come from home-medication and allergy lists, not from inpatient orders.
 _Rejected:_ leaving these orders out.
 
+_Current coverage._ The configured fallback has 170 codes, with one combination
+code mapped to two categories. Of 2,543,279 noncancelled orders without a drug
+name, 1,838,477 carry one of 1,925 unlisted codes and 147,684 have no code.
+Doxycycline (4014) and prednisolone (2871) are unlisted review candidates based
+on eICU admission drug or allergy names. A trial using the existing filters and
+deduplication added 232 doxycycline and 97 prednisolone rows. Both mappings
+remain open.
+
 **MI-13 PRN orders kept (Approved, 2026-12-02).** Orders with `prn` = Yes are
-kept and labelled "eICU PRN order start (administration not recorded)": 565,371
+kept and labelled "eICU PRN order start (administration not recorded)": 565,463
 output rows (40%), e.g. 84% of acetaminophen, 72% of morphine and 60% of
 lorazepam rows. _Why:_ they are orders just as scheduled ones are, and the label
 lets users drop them. _Caveat:_ a PRN order may never have been given.
@@ -1272,8 +1322,9 @@ _Not used:_
 
 - respiratoryCare ventilation start and end offsets: `ventendoffset` is set in
   157 rows, all in one unit stay;
-- "RT Vent On/Off" (60,101 rows, 12 hospitals), which rarely falls at a minute
-  with a device or a setting;
+- "RT Vent On/Off" (60,101 rows, 12 hospitals). A check found usable
+  charted FiO2 at the same minute for 58,316 entries. The signal is still
+  excluded and its use is open for review.
 - `treatment` ventilation entries, which are care-plan items without times of
   use.
 
@@ -1305,7 +1356,7 @@ then the highest row id (G-5). Labels and units are matched exactly.
 - IPAP → `peak_inspiratory_pressure_set` (CLIF guide, step 8).
 - PEEP, then PEEP/CPAP, CPAP and EPAP → `peep_set`.
 - Peak Flow → `flow_rate_set`.
-- Total RR → `resp_rate_obs`.
+- Total RR, then f Total and Resp Rate Total → `resp_rate_obs`.
 - Exhaled volumes → `tidal_volume_obs`.
 
 _Not read:_
@@ -1319,6 +1370,12 @@ _Not read:_
   Delivered".
 - "Inspiratory Pressure, Set", of which 78% are zeros.
 - Alarms, trigger sensitivities, compliance and SaO2.
+
+_Open._ A trial added NIV Setting Total RR_5 and NIV Setting Spont Exp Vt_5
+after the currently accepted labels, using the existing volume normalization.
+It populated 2,169 additional respiratory rates across 395 unit stays and
+2,161 additional tidal volumes across 391 unit stays. The source units and
+extreme values need review before adoption.
 
 eICU records no inspiratory time in seconds (only a backup setting and a
 percentage) and no measured PEEP, so `inspiratory_time_set` and `peep_obs` are
@@ -1334,16 +1391,17 @@ empty.
 lists of normalised texts (trimmed, runs of spaces collapsed, lower case).
 
 - _Review:_ every respiratoryCharting device text, and every nurse text charted
-  at least 20 times, was reviewed by hand. That is 409 texts covering 99.6% of
+  at least 20 times, was reviewed by hand. That is 408 texts covering 99.6% of
   device rows.
 - _Classified:_ 360 texts.
 - _Dropped:_ 27 texts are numbers or flows that name no device, e.g. "2l" and
-  "100" (2,353 rows).
+  "100" (2,386 source rows).
 - _Unclear:_ 21 texts (1,577 rows), e.g. "ventilator/cpap", "blender" and
   "trach". For comparison, "ventilator/cpap" rows have a set tidal volume or
   pressure control within 60 minutes 12% of the time, against 36% for
-  "ventilator". These texts, and the 1,778 unlisted ones (8,031 rows), keep
-  `device_name` with `device_category` null.
+  "ventilator". These texts and the 1,783 unlisted ones (8,059 source rows)
+  are kept as `device_name` without a classified category. RS-8 may assign IMV
+  at minutes with supporting ventilator evidence.
 
 Vocabulary:
 
@@ -1423,21 +1481,24 @@ non-IMV device with IMV settings (`tidal_volume_set` ≥ 100 or
 confirm; High Flow NC rule amended 2026-12-08).** nurseCharting "O2 L/%" records
 either an O2 flow or an FiO2 percentage in one field.
 
-- 0–15 → `lpm_set`: 1,436,168 rows.
-- 21–100 → `fio2_set` ÷ 100: 543,936 rows.
-- Dropped: 15–21 (4,661), above 100 (122) and negative (3).
-- At a minute whose device is High Flow NC, values of 21–100 are not read (5,718
-  rows), because a flow of 21–60 is as likely there as an FiO2. Flows of 0–15 are
-  read there (34,419 rows). Until 2026-12-08 no value was read at such a minute,
-  which left `lpm_set` null in 97.2% of High Flow NC rows; it is now 38.9%.
-- A value marked "%" is a percentage at any device (RS-6).
+- Unmarked values from 0 through 15 supply 1,436,168 candidate flows in
+  L/min, including 34,419 on High Flow NC.
+- Of 543,936 nursing values from 21 through 100, the rule excludes 5,718 on
+  High Flow NC without a percent sign. The other 538,218 are candidate
+  FiO2 fractions after division by 100. These counts precede source selection.
+- The rule excludes 4,661 values strictly between 15 and 21, 122 above 100
+  and three below zero.
+- A percent marker rules out flow. The FiO2 range is 21–100 whether the value
+  has a marker or leaves it implicit. High Flow NC requires the marker for
+  this field to supply FiO2.
 - The split ranks after every other `lpm_set` and `fio2_set` source.
-- Lab FiO2 reported in "%/L" or "% or L" (7,228 rows, 259 marked "%") is split
-  the same way.
+- Of the 7,228 lab FiO2 results reported in "%/L" or "% or L", 820 qualify
+  as flows, 6,402 as FiO2 (259 explicitly marked "%"), and six fall outside
+  the ranges.
 
 _Why:_ where the device is known, 99.8% of IMV values and 92.8% of NIPPV values
-are at least 21, and 95.3% of nasal cannula values are at most 15. Only 17.5% of
-O2 L/% rows have a device charted at the same minute. _Consequence:_ a high-flow
+are at least 21, and 95.3% of nasal cannula values are at most 15. The nursing
+device lookup alone covers 17.5% of O2 L/% rows at the same minute. _Consequence:_ a high-flow
 cannula flow of 21 or more, charted at a minute without a device, becomes an
 FiO2. _Rejected:_ dropping the label, which is the only O2 information at many
 hospitals; using devices charted at other minutes.
@@ -1451,10 +1512,12 @@ any of these holds:
 - the charted mode is invasive: Assist Control-Volume Control, Pressure Control,
   Pressure-Regulated Volume Control, SIMV or Volume Support.
 
-`device_name` stays null, or keeps an unclassified text. The result:
+`device_name` stays null, or keeps an unclassified text. The current output
+contains the following counts.
 
-- 1,313,995 of the 1,933,984 IMV rows (67.9%) are inferred;
-- 34,262 of the 45,009 hospitalizations with IMV (76.1%) have only inferred IMV.
+- 1,314,028 of the 1,933,984 IMV rows (67.9%) are inferred, including 33 with
+  a device name.
+- 34,266 of the 45,009 hospitalizations with IMV (76.1%) have only inferred IMV.
 
 _Why:_ eICU rarely charts the device for ventilated patients. Of 42,646 unit
 stays with ventilator settings (173 hospitals), only 20.5% have any device text.
@@ -1511,10 +1574,12 @@ minute, 1 wins over 0.
   device_name for "trach"); this includes "tc" and "tm". ETT texts → 0. T-pieces
   do not count, because they are also used with endotracheal tubes.
 
-The result is 60,917 rows with 1 and 97,340 with 0. _Why:_ the waterfall
-forward-fills tracheostomy, and filling here would hide when it was documented. A
-cricothyrotomy (9 rows) is a surgical airway in the neck, so it counts as 1.
-_Rejected:_ forward-filling; inferring from the device category.
+The result is 60,917 rows with 1 and 97,340 with 0. Forward-filling is left to
+the waterfall so the ETL output preserves when the airway was documented.
+_Open._ The current rule treats cricothyrotomy as a positive flag for a
+surgical airway in the neck. Cricothyrotomy and tracheostomy are distinct
+procedures. Dropping cricothyrotomy as positive evidence in a trial reduced
+the positive flags by nine.
 
 **RS-11 Other columns (Adopted).** `vent_brand_name` is respiratoryCharting
 "Ventilator Type" as charted, from one hospital: G5 1,146; Galileo 1 559;
@@ -1545,11 +1610,14 @@ their names say. A numeric source can therefore be limited to some hospitals
   22,014 minutes where both are charted, with a median of 510 mL, and "Measured
   Ve" (median 10.2 L/min) is the minute ventilation. Its 22,072 rows there are
   not read; `minute_vent_obs` comes from Measured Ve, and Exhaled Vt already
-  gives `tidal_volume_obs`. Elsewhere Exhaled MV is a minute ventilation (median
-  9.5 L/min, 556,996 rows) and is read as before.
-- _"TV/kg IBW" is the set tidal volume there._ Its 21,353 rows have a median of
-  480–500 and are 99.6–99.9% multiples of 10, and no other set tidal volume label
-  is charted at these hospitals. It is read as `tidal_volume_set`, after the
+  gives `tidal_volume_obs`. The other hospitals contribute 556,996 of the
+  579,068 source rows. Outside the three excluded hospitals the median is
+  9.5 L/min and the 99th percentile is 19.9 L/min.
+- _"TV/kg IBW" is the set tidal volume there._ The three hospitals contribute
+  21,353 of the 1,024,017 source rows, with a pooled median of 500 mL. Site
+  medians are 480–500 mL, 99.6–99.9% of values are multiples of 10, and no
+  other set tidal volume label is charted at these hospitals. It is read
+  as `tidal_volume_set`, after the
   other respiratoryCharting labels. Elsewhere it is the ratio (median 7.5),
   charted next to "Tidal Volume (set)" at 99.3% of its minutes, and is not read.
 
@@ -1561,11 +1629,10 @@ hospitals' Exhaled MV as `tidal_volume_obs`, which adds 58 values not already
 charted as Exhaled Vt; converting values, since no unit change turns a tidal
 volume into a minute ventilation.
 
-_Output:_ 8,040,744 rows for 140,890 hospitalizations at 204 hospitals (40 MB,
-built in 4 s).
+_Output._ 8,046,917 rows for 141,011 hospitalizations.
 
 - `device_category`:
-    - IMV 1,933,984 (24.1%; 1,313,995 inferred);
+    - IMV 1,933,984 (24.0%, with 1,314,028 inferred);
     - Nasal Cannula 587,722;
     - Room Air 331,529;
     - NIPPV 76,349;
@@ -1574,10 +1641,7 @@ built in 4 s).
     - Face Mask 48,573;
     - Other 33,442;
     - CPAP 9,538;
-    - null 4,911,182 (61.1%). Of these, 3,917,903 hold only an O2 flow or an
-      FiO2, 469,895 other settings without a set tidal volume or pressure
-      control, 449,861 observations, 63,920 only tracheostomy, and 9,603 an
-      unclassified device text.
+    - null 4,917,355 (61.1%).
 - Outside clifpy's ranges (kept, V-5): `tidal_volume_obs` 1.15%,
   `tidal_volume_set` 1.11%, `flow_rate_set` 0.47%, `pressure_control_set` 0.29%,
   `lpm_set` 0.24%, `minute_vent_obs` 0.13%, and every other column 0.11% or less.
@@ -1661,7 +1725,11 @@ hospitalizations.
 (2,410,507 rows at 112 hospitals) takes its tool from "Pain Assessment" charted
 at the same minute.
 
-That item names a tool at 13 hospitals:
+Thirteen hospitals have a matching assessment row after the same-stay,
+same-minute match and tie-break. Only one identifies a specific instrument,
+and it also has scores without a named instrument. The other 12 provide only
+placeholders. The 193,873 explicitly named scores consist of the following
+source rows.
 
 - "0-10" → `NRS` (122,815 rows);
 - "CPOT - Adult Critical Care" → `cpot_total` (69,807 rows, one hospital);
@@ -1670,11 +1738,11 @@ That item names a tool at 13 hospitals:
 
 Scores with no tool named are read as `NRS`: 1,868,666 rows with no "Pain
 Assessment" row, plus 347,968 where it holds WDL, X, "X." or "Selected
-Assessment". The 0–10 numeric score is the default bedside pain score, and the
-tool is recorded at only 13 of the 112 hospitals. _Caveat:_ among the scores
-whose tool is named, 36% are CPOT, all at one hospital, so some scores without a
-tool may come from behavioural scales. `assessment_name` shows whether a tool was
-charted (PA-13).
+Assessment". Of the 2,318,934 final NRS rows, 2,196,119 (94.7%) are assigned
+by this default. CPOT accounts for 36% of scores with a named tool at the one
+informative hospital. The proportion of behavioral scores among unnamed
+records is unknown. `assessment_name` shows whether a tool was charted
+(PA-13). The final NRS output has 504 values outside 0–10.
 
 Not read:
 
@@ -1683,8 +1751,9 @@ Not read:
 - pain goals: "Pain Goal" (884,726) and "Patient s Comfort/Function (Pain) GOAL
   At Rest" (390,275).
 
-_Rejected:_ dropping scores whose tool is not named, which would leave pain
-scores at 13 hospitals only.
+_Open._ Review whether to retain the presumed NRS scores, separately flag
+them or exclude them from analyses that require a documented instrument.
+Requiring a named instrument would limit those analyses to one hospital.
 
 **PA-5 Delirium (Adopted).** "Delirium Score" takes the scale charted with it at
 the same minute:
@@ -1719,18 +1788,23 @@ them.
 
 **PA-7 Physical-exam GCS (Adopted; for the project owner to confirm; item order
 corrected 2026-12-08).** The GCS of the structured physical exam is read: eyes,
-motor, verbal and total, about 241,000 rows each and 76,571 totals. It is timed
-at `physicalexamoffset`, when the item was entered; eICU records no exam time.
+motor, verbal and total. The source has about 241,000 rows per component
+and 76,571 numeric totals. The observation uses item entry time
+(`physicalexamoffset`) because eICU has no exam time.
 
 - Exams marked "estimated due to meds" (6,930) are not read, because an estimated
   GCS is not an observation.
-- "unable to score due to meds" (13,326) becomes `gcs_total` "Unable to score due
-  to medication", in `text_value` (PA-10).
+- The source has 13,326 "unable to score due to meds" entries. After the
+  estimated-exam filter, 13,324 text entries and 76,275 numeric totals reach the
+  rules. After precedence and deduplication, physical exams supply 13,151
+  `gcs_total` text values ("Unable to score due to medication", PA-10) and
+  73,974 numeric totals.
 - _Why:_ it gives a GCS to 32,429 hospitalizations with no nurse-charted GCS:
   164,250 hospitalizations have a GCS against 131,821 without it. Most unit stays
   have a single exam (median 1).
-- _Caveat:_ in 5,282 of the 75,053 exams with both a total and components, the
-  total is not their sum; both are kept as charted.
+- Among 73,574 final hospitalization-minutes with all four numeric GCS
+  fields from physical exams, 5,070 totals differ from the component sum.
+  The output preserves the charted values.
 - _Rejected:_ nurse charting only.
 
 _Correction (2026-12-08):_ the exam's total was listed before its Score item, so
@@ -2026,6 +2100,11 @@ Do not treat the table as a complete billing record. `hospital_diagnosis: 0` in
 `patient_procedures` (PP-1), which would leave eICU with no comorbidity source in
 CLIF.
 
+Of 141,452 represented hospitalizations, 40,125 have no primary flag set
+and 96,785 have multiple flagged codes, including parallel ICD representations.
+The flags do not identify a single principal billing diagnosis. POA is null
+throughout the output (DX-6). Use of this proxy in a strict CLIF export is open.
+
 **DX-2 Entries without a code are not read (Adopted).** 431,959 entries (15.9%)
 have an empty code field. The most common are:
 
@@ -2282,11 +2361,18 @@ An unlisted organism is an error.
 - "gram negative cocci" (8) → `bacteria_other`, `bacteria_other`, because CLIF
   has no Gram-negative cocci category.
 
+_Open._ The single-group quality check in CLIF 2.1 conflicts with the current
+fluid-dependent grouping. In the final culture output, `bacteria_other` has
+354 rows in `pharyngeal_respiratory_flora` and 37 in group `bacteria_other`.
+All 1,561 culture rows with a null organism category receive an `organism_id`,
+and 166 of those IDs link to 1,867 susceptibility rows. Review whether to
+retain these results in a separate product when the organism is unidentified.
+
 **MB-8 Urinary antigen results are not cultures (Adopted; for the project owner
 to confirm).** Legionella in urine (10 rows) and _S. pneumoniae_ in urine (16
-rows) are excluded. None has a susceptibility result, and all come from 5
-hospitals. These are the urinary antigen tests filed in eICU's culture table;
-neither organism is grown from urine in practice. CLIF 2.1 has no antigen method
+rows) are excluded as presumed antigen tests based on the organism and
+specimen. The source has no test method, none of these entries has a
+susceptibility result, and all come from 5 hospitals. CLIF 2.1 has no antigen method
 (culture, Gram stain and smear for cultures; PCR for three organisms in
 `microbiology_nonculture`), so these results have no CLIF 2.1 table. _S.
 pneumoniae_ from other sites (30 pairs, 15 with susceptibilities) is kept.
@@ -2644,7 +2730,8 @@ against clifpy 2.1 (G-1).
 
 **EC-2 Device presence only (Adopted; for the project owner to confirm).**
 `device_metric_name`, `device_rate`, `sweep`, `flow` and `fdO2` are null on every
-row. Validation reports this as 4 warnings. clifpy's assessment reports
+row. The local validator reports four missing-settings warnings and five
+warnings overall for the table. clifpy's assessment reports
 `device_rate`, `sweep` and `flow` as errors, and reports `fdO2` as a missing
 column, because it lowercases column names before it looks for `fdO2`. _Why:_
 eICU records no MCS settings in structured form. No table has an augmentation,

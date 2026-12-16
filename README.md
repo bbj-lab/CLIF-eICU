@@ -10,8 +10,8 @@ v2.1. It is modeled on the CLIF-AmsterdamUMCdb pipeline.
 eICU-CRD v2.0 covers 200,859 ICU unit stays in 166,355 hospital stays of 139,367
 patients, at 208 US hospitals in 2014–2015.
 
-**Current status:** 16 of the 18 CLIF 2.1 tables are implemented and validated on
-the full dataset (`patient`, `hospitalization`, `adt`, `vitals`, `labs`,
+The full eICU v2.0 build produces files for 16 of the 18 CLIF 2.1 tables
+(`patient`, `hospitalization`, `adt`, `vitals`, `labs`,
 `medication_admin_continuous`, `medication_admin_intermittent`,
 `respiratory_support`, `patient_assessments`, `code_status`,
 `hospital_diagnosis`, `microbiology_culture`, `microbiology_susceptibility`,
@@ -19,7 +19,10 @@ the full dataset (`patient`, `hospitalization`, `adt`, `vitals`, `labs`,
 and `patient_procedures`, are not available from eICU (MN-1, PP-1).
 [PLAN.md](PLAN.md) summarises each table. Every design and mapping choice is
 recorded in [DECISIONS.md](DECISIONS.md), and choices still for the project owner
-to confirm are marked there.
+to confirm are marked there. The intermittent medication and hospital diagnosis
+tables contain documented proxies. Lab text and numeric values use different
+units on some rows. [Open release decisions](DECISIONS.md#open-release-decisions)
+describes the proposed changes.
 
 ## Table of Contents
 
@@ -124,36 +127,35 @@ skips that part when they are absent.
 ### 6. Review the mappings (optional)
 
 ```bash
-uv run --with openpyxl python scripts/mapping_spreadsheet.py
+uv run --with openpyxl python scripts/mapping_spreadsheet.py --output output/review/eicu_to_clif_mappings.xlsx
 ```
 
-This writes `output/review/eicu_to_clif_mappings.xlsx` for a clinical reviewer.
-It is laid out like the CLIF-MIMIC project's MIMIC-to-CLIF mapping spreadsheet,
-with one tab per mapping and a README tab with instructions and progress counts.
-Each row is an eICU source value or item, the CLIF value the pipeline gives it,
-and its count in eICU-CRD v2.0. Values the pipeline leaves out are listed as NO
-MAPPING, and CLIF categories that no eICU value gives as NOT AVAILABLE. Every tab
-ends with four columns: AI note (the comments in `mappings/` and notes from the
-AI that drafted the sheet), status, note and reviewer. The ISSUES LOG tab lists
-the decisions still open. It comes from
-`scripts/mapping_spreadsheet_issues.yaml`, which must be kept in step with
-DECISIONS.md. To review the workbook in Google Sheets, upload it to Google Drive
-and open it with Google Sheets. The script reads the prepared Parquet files and
-needs about 3 GB of memory.
+Use `eicu_to_clif_mappings.xlsx` for the physician review. Begin on **ISSUES LOG**
+and filter `priority` to **First**, then **Next**. **Project team** marks questions
+for the ETL team. Consult the mapping tabs for the current choice and
+supporting counts. The workbook README explains the review statuses and tracks
+progress. Rows marked **NO MAPPING** show an unmapped source value or item.
+**NOT AVAILABLE** marks a target category or field that the current source
+cannot supply. The `med_names_*`, `med_hicl_coverage` and `med_infusion_rates`
+tabs provide reference evidence and are outside the review denominator.
 
-```bash
-uv run --with openpyxl python scripts/review_medication_mappings.py
-```
+For a proposed revision, enter the new value or rule in `proposed change` and
+give the rationale in `note`. Set `status` and add your initials in `reviewer`.
+Keep the current mapping for comparison and use the stable `review ID` to
+refer to a decision when sorting or reconciling feedback.
 
-This writes `output/review/medication_mapping_review.xlsx`, a closer look at the
-drug names. It has one row per rule that maps an eICU drug name to a CLIF
-category, with the names the rule decides, their row counts and columns for a
-verdict, and it lists every distinct name with the rules that decided it (MC-2,
-MI-4).
+The command reads the prepared Parquet files. Use a different `--output` path
+to generate a fresh copy alongside an existing review. Use
+`--replace-unreviewed` to replace an unreviewed copy at the same path. The
+generator checks for review responses before replacing it. Keep
+`scripts/mapping_spreadsheet_issues.yaml` in sync with the decision log.
+[DECISIONS.md](DECISIONS.md)
 
-Both workbooks hold eICU values and counts, so share them only with people
-credentialed for eICU-CRD. Text after a standalone "per" in an eICU free-text
-value is withheld, because it can name a clinician (MC-2).
+The main workbook includes the medication rules. The standalone generator,
+`scripts/review_medication_mappings.py`, is available for internal comparison.
+Generated workbooks contain eICU values and counts and are for credentialed
+eICU-CRD users. Text after a standalone "per" in an eICU free-text value is
+withheld because it can name a clinician (MC-2).
 
 ## Time Model
 
@@ -202,10 +204,10 @@ version writes identical files, at any thread count (G-9).
 | `clif_hospitalization.parquet`               |     166,355 | \~2.3 MB | Hospital stays: admission and discharge, age, admission type, discharge category                                                                                       |
 | `clif_adt.parquet`                           |     178,949 | \~1.7 MB | ICU stays with ICU type and hospital teaching status; consecutive unit stays in one unit type are merged                                                               |
 | `clif_vitals.parquet`                        | 106,434,049 | \~319 MB | Charted heart rate, blood pressure, respiratory rate, SpO2 and temperature; admission height and weight; charted body weights                                          |
-| `clif_labs.parquet`                          |  27,237,977 | \~239 MB | 46 CLIF lab categories from 43 eICU lab names, in CLIF reference units                                                                                                 |
+| `clif_labs.parquet`                          |  27,237,977 | \~239 MB | 46 CLIF lab categories from 43 eICU lab names, with numeric values in CLIF reference units and text in the source units                                                |
 | `clif_medication_admin_continuous.parquet`   |   4,401,876 |  \~12 MB | Infusion rates charted on the flowsheet: 60 drug and fluid categories for 56,544 hospitalizations, in the charted unit (56% ml/hr)                                     |
-| `clif_medication_admin_intermittent.parquet` |   1,403,362 |  \~16 MB | Pharmacy order starts (not administrations) of 99 intermittent drug categories for 130,350 hospitalizations, with the dose as ordered                                  |
-| `clif_respiratory_support.parquet`           |   8,046,917 |  \~35 MB | O2 devices, ventilator settings and observations charted per minute, for 141,011 hospitalizations; IMV is inferred from ventilator settings where no device is charted |
+| `clif_medication_admin_intermittent.parquet` |   1,403,362 |  \~16 MB | Pharmacy order starts and dispensing records for 99 intermittent drug categories across 130,350 hospitalizations                                                      |
+| `clif_respiratory_support.parquet`           |   8,046,917 |  \~35 MB | Charted O2 devices and ventilator settings and observations across 141,011 hospitalizations. IMV is inferred from ventilator evidence where no device is classified. |
 | `clif_patient_assessments.parquet`           |  20,027,479 |  \~42 MB | GCS (components and total), RASS, SAS, pain scores (NRS, CPOT, NVPS), CAM-ICU, ICDSC, Braden, Morse fall scale and train-of-four, for 164,753 hospitalizations         |
 | `clif_code_status.parquet`                   |     186,221 | \~1.4 MB | Each change of the care plan's code status, for 134,874 patients                                                                                                       |
 | `clif_hospital_diagnosis.parquet`            |   1,008,830 | \~2.5 MB | ICD-9-CM and ICD-10-CM codes of the diagnoses documented in the ICU (not billing codes), for 141,452 hospitalizations                                                  |
@@ -342,9 +344,12 @@ Outputs contain patient-level data covered by the PhysioNet data use agreement.
   last charted weight and is not read (V-6). Exact duplicate rows are dropped
   (V-8). The unvalidated 5-minute monitor tables `vitalPeriodic` and
   `vitalAperiodic` can be added with `enabled: true` in `mappings/vitals.yaml`.
-- **Labs** take the value and unit as reported and convert them to the CLIF
-  reference unit (L-3). eICU's own converted value is not used, because its
-  conversions are inconsistent. `bicarbonate` is the chemistry value: blood-gas
+- **Labs** use the reported text and its source unit to compute
+  `lab_value_numeric` in the CLIF reference unit (L-3). `lab_value` preserves
+  the source text. The two fields therefore give different magnitudes in
+  359,366 final rows. Converting the text to the reference unit while preserving
+  inequality signs is an open change (L-9). Use the numeric field with the
+  reference unit. `bicarbonate` is the chemistry value: blood-gas
   HCO3 is not read, and Total CO2 only when no blood gas was drawn at the same
   minute (L-6). Exact duplicate rows are dropped (L-13).
 - **Continuous medications** are the rates charted on the infusion flowsheet
@@ -353,35 +358,45 @@ Outputs contain patient-level data covered by the PhysioNet data use agreement.
   boluses, epidurals, names with an empty unit "()" and unit labels whose doses
   are off by about 1000× are excluded (MC-2, MC-4, MC-7, MC-17, MC-18). The unit
   is the one in the drug name, and ml/hr rates stay ml/hr because eICU rarely
-  records the concentration (MC-6, MC-11). A charted rate is `verify` and a zero
+  records the concentration (MC-6, MC-11). Using these rates for active-drug
+  dosing requires the concentration and any weight or time information needed
+  for the conversion. A charted rate is `verify` and a zero
   or OFF rate is `stop`. Starts and dose changes are not derived (MC-9).
-- **Intermittent medications** are eICU pharmacy orders, because eICU has no
-  administration record (MI-1, MI-2). Each row is a non-cancelled order of a CLIF
-  intermittent drug at its start time, with `mar_action_category` = `other` and a
-  `mar_action_name` saying whether it is an order, a PRN order or a
-  dispensing-cabinet record (MI-13, MI-14). Drugs are identified by name patterns
+- **Intermittent medications** represent pharmacy order starts and dispensing
+  records (MI-1, MI-2). Every row has `mar_action_category` = `other`.
+  `mar_action_name` labels 772,496 ordinary order starts, 565,463 PRN order starts
+  and 65,403 dispensing records (MI-13, MI-14). These rows cannot establish
+  treatment receipt, actual administration times or cumulative administered
+  doses. Drugs are identified by name patterns
   or, where eICU suppressed the name, by HICL code (MI-4, MI-5, MI-12). Infusion
   orders, local routes (eye, topical, catheter lock) and catheter-clearance
-  alteplase are excluded (MI-8, MI-9). Doses are as ordered, never converted
-  (MI-10); combination products give one row per component (MI-11). There is one
+  alteplase are excluded (MI-8, MI-9). Single-ingredient doses keep the ordered
+  magnitude with normalized unit spelling, and ranges have no dose or unit
+  (MI-10). Combination products give one row per mapped component. For tablets
+  of known strength, the component dose is calculated in mg (MI-11). There is one
   row per hospitalization, minute and category (MI-15).
 - **Respiratory support** has one row per hospitalization and minute at which a
   device, setting, observation, mode or airway was charted, with no
   forward-filling; clifpy's waterfall does that (RS-2). Device texts are mapped
-  by exact, hand-reviewed lists (RS-4). eICU seldom charts the device for
-  ventilated patients, so a minute with a set tidal volume, a pressure-control
-  setting or an invasive mode and no device is IMV with `device_name` null: 68%
-  of IMV rows (RS-8). The nurse field "O2 L/%" is read as a flow up to 15 and an
-  FiO2 from 21 (RS-7); a value marked "%" is always an FiO2, and FiO2 fractions
-  start at 0.21 (RS-6). Tidal volumes charted in litres are converted to mL
-  (RS-6). `tracheostomy` is set only where an airway is documented (RS-10). At
-  hospitals 243, 244 and 245, "TV/kg IBW" holds the set tidal volume and "Exhaled
-  MV" an exhaled tidal volume, so the first is read as `tidal_volume_set` and the
-  second is not read (RS-13).
+  by exact, hand-reviewed lists (RS-4). At minutes without a classified device,
+  IMV is inferred when the set tidal volume is at least 100 mL, the
+  pressure-control setting is above zero or the mode is invasive. This accounts
+  for 1,314,028 IMV rows (67.9%), including 33 with an unclassified device text
+  (RS-8). The mixed "O2 L/%" field supplies flow for unmarked values from
+  0 to 15 and FiO2 for values from 21 to 100. When the device is High Flow NC,
+  the FiO2 value must carry a percent sign (RS-7). Dedicated FiO2 sources also
+  accept fractions from 0.21 to 1 (RS-6). Tidal volumes charted in litres are
+  converted to mL (RS-6). `tracheostomy` is set only where an airway is
+  documented (RS-10). At hospitals 243, 244 and 245, "TV/kg IBW" holds the set
+  tidal volume and is read as `tidal_volume_set`. "Exhaled MV" holds a duplicate
+  exhaled tidal volume at those hospitals and is excluded there (RS-13).
 - **Patient assessments** come from nurse charting, nursing assessments and the
   structured physical exam (PA-1). Sedation, pain and delirium scores take the
-  scale or tool charted with them at the same minute (PA-3 … PA-5). Pain scores
-  with no tool named, at 99 of the 112 hospitals, are read as NRS (PA-4).
+  scale or tool charted with them at the same minute (PA-3 … PA-5). One of the
+  112 hospitals with pain scores identifies an instrument for any scores. Pain
+  scores without a named instrument are assigned NRS, which accounts for
+  2,196,119 of 2,318,934 final NRS rows (94.7%). Use of those presumed scores
+  remains open for review (PA-4).
   Physician-entered GCS from the physical exam is timed at entry and gives a GCS
   to 32,429 more hospitalizations; estimated GCS is excluded (PA-7). There is one
   row per hospitalization, minute and category (PA-9).
@@ -391,7 +406,8 @@ Outputs contain patient-level data covered by the PhysioNet data use agreement.
   (MB-2, MB-3, MS-1). Only the collection time is known (MB-4). eICU's "Other"
   organism has no category, and "mixed flora" is `bacteria_other`, grouped as
   respiratory flora only in respiratory samples (MB-7). Urinary Legionella and
-  pneumococcal results are antigen tests and are excluded (MB-8). Intermediate
+  pneumococcal results are excluded as presumed antigen tests based on the
+  organism and specimen. eICU does not record the test method (MB-8). Intermediate
   results count as `non_susceptible`, and conflicting results for one organism
   and antibiotic keep the most resistant (MS-3, MS-4). eICU has no PCR results,
   so `microbiology_nonculture` is not produced (MN-1).
@@ -405,7 +421,9 @@ Outputs contain patient-level data covered by the PhysioNet data use agreement.
   mode is recorded (CR-7). No row does not mean no CRRT.
 - **Position** comes from the nursing flowsheets, which only 14 of the 208
   hospitals use, and from prone-positioning treatment entries at 27 hospitals
-  (PO-1, PO-5). Head-of-bed elevation and bed settings are not body positions and
+  (PO-1, PO-5). A prone treatment entry supplies proxy evidence of positioning
+  at its entry time. Same-minute prone evidence takes precedence (PO-6).
+  Head-of-bed elevation and bed settings are not body positions and
   are excluded (PO-2). `not_prone` appears only where a non-prone position was
   charted: no row does not mean "not prone" (PO-3).
 - **ECMO/MCS** records only that a device was documented: IABP, and a HeartMate
@@ -417,13 +435,15 @@ Outputs contain patient-level data covered by the PhysioNet data use agreement.
   category follows ordered rules, e.g. comfort measures → `AND`, and a limitation
   beats a Full therapy box left ticked (CS-3). Only changes are kept, timed at
   the save (CS-9, CS-11).
-- **Hospital diagnoses** are the ICD codes eCareManager attaches to diagnoses
-  documented during the ICU stay; eICU has no billing codes (DX-1). Most
+- **Hospital diagnoses** are the ICD codes eCareManager attaches to the
+  clinical problem list documented during the ICU stay (DX-1). Most
   diagnoses carry an ICD-9-CM and an ICD-10-CM code, and both are kept, so count
   diagnoses within one `diagnosis_code_format` (DX-5). 16% of documented
-  diagnoses have no code and are not included (DX-2). A code is primary if any
-  entry with it is marked Primary (DX-4). eICU's E87.0 (hypernatremia) on four
-  hyponatremia diagnoses is corrected to E87.1 (DX-9).
+  diagnoses have no code and are not included (DX-2). A code receives a primary
+  flag if any entry with it is marked Primary. That can flag several codes
+  in one hospitalization (DX-4). The output has no recorded POA status (DX-6).
+  eICU's E87.0 (hypernatremia) on four hyponatremia diagnoses is corrected to
+  E87.1 (DX-9).
 - **Mappings**: each table's source values and CLIF categories are in
   `mappings/<table>.yaml`, with references to the decision IDs in
   [DECISIONS.md](DECISIONS.md).
@@ -447,8 +467,8 @@ clif_etl/
   schemas/clif_2.1/     CLIF 2.1 schemas and rules vendored from clifpy (Apache-2.0)
   transformers/         one module per CLIF table
 tests/                  synthetic fixtures and tests
-scripts/                workbooks for a clinical review: mapping_spreadsheet.py (every
-                        mapping) and review_medication_mappings.py (drug names)
+scripts/                mapping_spreadsheet.py builds the physician review workbook
+                        review_medication_mappings.py builds an internal medication reference
 data/                   raw link and prepared Parquet (not committed)
 output/                 CLIF tables (not committed)
 ```

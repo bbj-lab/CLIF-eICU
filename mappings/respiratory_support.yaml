@@ -517,7 +517,7 @@ devices: # device_name and device_category (RS-4, RS-5)
       - "5l nc + 50% vm" # 20
       - "resuscitation bag" # 8
       - "blowby" # 2
-  not_devices: # 27 texts, 2,353 rows: numbers and flows, which name no device (RS-4)
+  not_devices: # 27 texts, 2,386 rows with no device name (RS-4)
     - "2l" # 480
     - "100" # 246
     - "3l" # 200

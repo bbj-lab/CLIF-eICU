@@ -212,8 +212,10 @@ def test_where():
 def test_issues_file():
     rows = yaml.safe_load(spreadsheet.ISSUES.read_text())
     assert rows
+    assert len({r["key"] for r in rows}) == len(rows)
     for row in rows:
-        assert set(row) == {"table", "decision", "issue", "current"}
+        assert set(row) == {"table", "decision", "issue", "current", "priority", "key"}
+        assert row["priority"] in {"First", "Next", "Project team"}
         spreadsheet.where(row["decision"])  # every decision is in DECISIONS.md
 
 
